@@ -1,0 +1,83 @@
+"""Django Admin configuration for portfolios."""
+
+from django.contrib import admin, messages
+from django.db.models import QuerySet
+from django.http import HttpRequest
+
+from apps.portfolios.models import Portfolio
+
+
+def _extend_queryset(
+    modeladmin: admin.ModelAdmin,
+    request: HttpRequest,
+    queryset: QuerySet[Portfolio],
+    days: int,
+) -> None:
+    """Extend active or expired portfolios and skip suspended records."""
+    extended = 0
+    skipped = 0
+    for portfolio in queryset:
+        if portfolio.status == Portfolio.Status.SUSPENDED:
+            skipped += 1
+            continue
+        portfolio.activate(days)
+        extended += 1
+    modeladmin.message_user(
+        request,
+        f"Extended {extended} portfolio(s) by {days} days.",
+        level=messages.SUCCESS,
+    )
+    if skipped:
+        modeladmin.message_user(
+            request,
+            f"Skipped {skipped} suspended portfolio(s).",
+            level=messages.WARNING,
+        )
+
+
+@admin.register(Portfolio)
+class PortfolioAdmin(admin.ModelAdmin):
+    """Admin interface with search, expiry extension, and suspension."""
+
+    list_display = (
+        "slug",
+        "owner",
+        "status",
+        "theme",
+        "generation_count",
+        "expires_at",
+        "updated_at",
+    )
+    list_filter = ("status", "theme")
+    search_fields = ("slug", "owner__username", "owner__email")
+    readonly_fields = ("created_at", "updated_at")
+    actions = ("extend_30_days", "extend_90_days", "suspend_portfolios")
+
+    @admin.action(description="Extend expiry by 30 days")
+    def extend_30_days(
+        self, request: HttpRequest, queryset: QuerySet[Portfolio]
+    ) -> None:
+        """Manually add 30 days to selected non-suspended portfolios."""
+        _extend_queryset(self, request, queryset, days=30)
+
+    @admin.action(description="Extend expiry by 90 days")
+    def extend_90_days(
+        self, request: HttpRequest, queryset: QuerySet[Portfolio]
+    ) -> None:
+        """Manually add 90 days to selected non-suspended portfolios."""
+        _extend_queryset(self, request, queryset, days=90)
+
+    @admin.action(description="Suspend selected portfolios immediately")
+    def suspend_portfolios(
+        self, request: HttpRequest, queryset: QuerySet[Portfolio]
+    ) -> None:
+        """Immediately suspend selected subdomains for abuse control."""
+        count = 0
+        for portfolio in queryset:
+            portfolio.suspend()
+            count += 1
+        self.message_user(
+            request,
+            f"Suspended {count} portfolio(s).",
+            level=messages.WARNING,
+        )
