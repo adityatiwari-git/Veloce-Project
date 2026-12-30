@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% if site.name %}{{ site.name }}{% else %}{{ portfolio.slug }}{% endif %}{% if site.headline %} — {{ site.headline }}{% endif %}</title>
+  <style>
+    :root { --bg: #fafafa; --surface: #ffffff; --text: #111827; --muted: #4b5563; --border: #e5e7eb; --accent: #1e3a5f; }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.65; padding-bottom: env(safe-area-inset-bottom); }
+    a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .page { max-width: 780px; margin: 0 auto; padding: 3rem 1.25rem 2.5rem; }
+    header { padding-bottom: 1.75rem; border-bottom: 2px solid var(--accent); }
+    h1 { margin: 0; font-size: clamp(1.75rem, 5vw, 2.25rem); font-weight: 600; letter-spacing: -0.02em; }
+    .headline { margin: 0.35rem 0 0; color: var(--muted); font-size: 1.02rem; }
+    .meta { margin: 0.75rem 0 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; font-size: 0.9rem; color: var(--muted); }
+    .bio { margin: 1.1rem 0 0; max-width: 65ch; font-size: 0.97rem; }
+    .links { margin: 1rem 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem 1.1rem; font-size: 0.92rem; }
+    section { padding: 1.75rem 0; border-bottom: 1px solid var(--border); }
+    h2 { margin: 0 0 1rem; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+    .entry { margin-bottom: 1.25rem; }
+    .entry:last-child { margin-bottom: 0; }
+    .entry h3 { margin: 0; font-size: 1rem; font-weight: 600; }
+    .entry-meta { margin: 0.15rem 0 0; font-size: 0.88rem; color: var(--muted); }
+    .entry-body { margin: 0.4rem 0 0; font-size: 0.95rem; }
+    .pub-list { margin: 0; padding-left: 1.2rem; }
+    .pub-list li { margin-bottom: 0.75rem; font-size: 0.95rem; }
+    .tags { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .tags li { padding: 0.25rem 0.65rem; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; font-size: 0.88rem; }
+    .viral-footer { padding-top: 2rem; text-align: center; }
+    .viral-footer-link { font-size: 0.85rem; color: var(--muted); text-decoration: none; }
+    .viral-footer-link:hover { color: var(--accent); text-decoration: underline; }
+    @media (min-width: 640px) { .page { padding: 4rem 1.5rem 3rem; } }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <h1>{% if site.name %}{{ site.name }}{% else %}{{ portfolio.slug }}{% endif %}</h1>
+      {% if site.headline %}<p class="headline">{{ site.headline }}</p>{% endif %}
+      {% if site.location or site.email or site.orcid_url %}
+        <div class="meta">
+          {% if site.location %}<span>{{ site.location }}</span>{% endif %}
+          {% if site.email %}<span>{{ site.email }}</span>{% endif %}
+          {% if site.orcid_url %}<a href="{{ site.orcid_url }}" rel="noopener noreferrer" target="_blank">ORCID</a>{% endif %}
+        </div>
+      {% endif %}
+      {% if site.bio %}<p class="bio">{{ site.bio }}</p>{% endif %}
+      {% if site.links %}
+        <ul class="links">
+          {% for link in site.links %}
+            <li><a href="{{ link.url }}" rel="noopener noreferrer" target="_blank">{{ link.label }}</a></li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </header>
+    {% if site.publications %}
+      <section aria-labelledby="pubs-heading">
+        <h2 id="pubs-heading">Publications &amp; Preprints</h2>
+        <ol class="pub-list">
+          {% for pub in site.publications %}
+            <li>
+              <strong>{{ pub.title }}</strong>
+              {% if pub.venue or pub.year %}<span style="color:var(--muted);"> &mdash; {{ pub.venue }}{% if pub.venue and pub.year %}, {% endif %}{{ pub.year }}</span>{% endif %}
+              {% if pub.url %} <a href="{{ pub.url }}" rel="noopener noreferrer" target="_blank">DOI / PDF</a>{% endif %}
+            </li>
+          {% endfor %}
+        </ol>
+      </section>
+    {% endif %}
+    {% if site.projects %}
+      <section aria-labelledby="lab-heading">
+        <h2 id="lab-heading">Computational &amp; Lab Projects</h2>
+        {% for project in site.projects %}
+          <article class="entry">
+            <h3>
+              {% if project.title %}{{ project.title }}{% else %}{{ project.name }}{% endif %}
+              {% if project.url %} &mdash; <a href="{{ project.url }}" rel="noopener noreferrer" target="_blank" style="font-size:0.86rem;font-weight:400;">Code</a>{% endif %}
+            </h3>
+            {% if project.description %}<p class="entry-body">{{ project.description }}</p>{% endif %}
+          </article>
+        {% endfor %}
+      </section>
+    {% endif %}
+    {% if site.experience %}
+      <section aria-labelledby="exp-heading">
+        <h2 id="exp-heading">Research Experience</h2>
+        {% for item in site.experience %}
+          <article class="entry">
+            <h3>{{ item.role }}{% if item.company %} &middot; {{ item.company }}{% endif %}</h3>
+            {% if item.period %}<p class="entry-meta">{{ item.period }}</p>{% endif %}
+            {% if item.summary %}<p class="entry-body">{{ item.summary }}</p>{% endif %}
+          </article>
+        {% endfor %}
+      </section>
+    {% endif %}
+    {% if site.education %}
+      <section aria-labelledby="edu-heading">
+        <h2 id="edu-heading">Education</h2>
+        {% for item in site.education %}
+          <article class="entry">
+            {% if item.degree or item.institution %}
+              <h3>{{ item.degree }}</h3>
+              <p class="entry-meta">{% if item.institution %}{{ item.institution }}{% endif %}{% if item.period %} &middot; {{ item.period }}{% endif %}</p>
+            {% else %}
+              <p class="entry-body">{{ item }}</p>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </section>
+    {% endif %}
+    {% if site.coursework %}
+      <section aria-labelledby="cw-heading">
+        <h2 id="cw-heading">Coursework</h2>
+        <ul class="tags">{% for course in site.coursework %}<li>{{ course }}</li>{% endfor %}</ul>
+      </section>
+    {% endif %}
+    {% if site.skills %}
+      <section aria-labelledby="skills-heading">
+        <h2 id="skills-heading">Methods &amp; Skills</h2>
+        <ul class="tags">{% for skill in site.skills %}<li>{{ skill }}</li>{% endfor %}</ul>
+      </section>
+    {% endif %}
+    {% include "themes/_viral_footer.html" %}
+  </main>
+  {% include "themes/_theme_reveal_js.html" %}
+</body>
+</html>

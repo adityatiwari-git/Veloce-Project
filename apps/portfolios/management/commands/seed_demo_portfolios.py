@@ -1,4 +1,4 @@
-"""Seed demo portfolios for testing subdomain states during local development."""
+"""Seed demo portfolios for testing all themes and status gates locally."""
 
 from datetime import timedelta
 from typing import Any
@@ -49,10 +49,7 @@ def _live_site_json() -> dict[str, Any]:
         "headline": "Backend Engineer (Python, Django, PostgreSQL)",
         "location": "Pune, India",
         "email": "rohan.kulkarni@example.invalid",
-        "bio": (
-            "Final-year computer science student who builds reliable APIs, "
-            "data pipelines, and small web tools used by campus clubs."
-        ),
+        "bio": "Final-year computer science student building APIs, data pipelines, and campus web tools.",
         "links": [
             {"label": "GitHub", "url": "https://github.com/example-rohan"},
             {"label": "LinkedIn", "url": "https://linkedin.com/in/example-rohan"},
@@ -61,28 +58,37 @@ def _live_site_json() -> dict[str, Any]:
     }
 
 
+def _researcher_site_json() -> dict[str, Any]:
+    """Return sample academic data for the Researcher demo portfolio."""
+    return {
+        "name": "Meera Iyer",
+        "headline": "M.Sc. Bioinformatics Candidate",
+        "location": "Bengaluru, India",
+        "email": "meera.iyer@example.invalid",
+        "orcid_url": "https://orcid.org/0000-0002-1825-0097",
+        "bio": "Studies protein sequence clustering and lightweight reproducible workflows for wet-lab teams.",
+        "links": [{"label": "GitHub", "url": "https://github.com/example-meera"}],
+        "publications": [
+            {"title": "Fast k-mer pruning for metagenomic bins", "venue": "BioRxiv preprint", "year": "2026", "url": "https://doi.org/10.1101/example"},
+        ],
+        "projects": [{"title": "SeqClean", "description": "Python CLI that trims FASTQ files and outputs QC summaries."}],
+        "coursework": ["Computational Genomics", "Statistical Inference", "Algorithms"],
+        "skills": ["Python", "R", "Snakemake", "Linux"],
+        "education": [{"degree": "M.Sc. Bioinformatics", "institution": "IISc Bengaluru", "period": "2025 - 2027"}],
+    }
+
+
 def _demo_specs() -> list[dict[str, Any]]:
-    """Build status and payload definitions for the three demo portfolios."""
+    """Build status, theme, and payload definitions for all six demo portfolios."""
     now = timezone.now()
+    future = now + timedelta(days=30)
     return [
-        {
-            "slug": "demo-live",
-            "status": Portfolio.Status.ACTIVE,
-            "expires_at": now + timedelta(days=30),
-            "site_json": _live_site_json(),
-        },
-        {
-            "slug": "demo-expired",
-            "status": Portfolio.Status.EXPIRED,
-            "expires_at": now - timedelta(days=3),
-            "site_json": {"name": "Expired Demo Secret Name", "bio": "Private expired content."},
-        },
-        {
-            "slug": "demo-suspended",
-            "status": Portfolio.Status.SUSPENDED,
-            "expires_at": None,
-            "site_json": {"name": "Suspended Demo Secret Name", "bio": "Private suspended content."},
-        },
+        {"slug": "demo-live", "theme": Portfolio.Theme.MINIMAL, "status": Portfolio.Status.ACTIVE, "expires_at": future, "site_json": _live_site_json()},
+        {"slug": "demo-expired", "theme": Portfolio.Theme.MINIMAL, "status": Portfolio.Status.EXPIRED, "expires_at": now - timedelta(days=3), "site_json": {"name": "Expired Demo Secret Name", "bio": "Private expired content."}},
+        {"slug": "demo-suspended", "theme": Portfolio.Theme.MINIMAL, "status": Portfolio.Status.SUSPENDED, "expires_at": None, "site_json": {"name": "Suspended Demo Secret Name", "bio": "Private suspended content."}},
+        {"slug": "demo-bento", "theme": Portfolio.Theme.BENTO, "status": Portfolio.Status.ACTIVE, "expires_at": future, "site_json": _live_site_json()},
+        {"slug": "demo-editorial", "theme": Portfolio.Theme.EDITORIAL, "status": Portfolio.Status.ACTIVE, "expires_at": future, "site_json": _live_site_json()},
+        {"slug": "demo-researcher", "theme": Portfolio.Theme.RESEARCHER, "status": Portfolio.Status.ACTIVE, "expires_at": future, "site_json": _researcher_site_json()},
     ]
 
 
@@ -99,9 +105,9 @@ def _get_or_create_demo_owner() -> Any:
 
 
 class Command(BaseCommand):
-    """Idempotently seed live, expired, and suspended demo portfolios."""
+    """Idempotently seed demo portfolios across all themes and status gates."""
 
-    help = "Seed demo-live, demo-expired, and demo-suspended portfolios (DEBUG only)."
+    help = "Seed demo portfolios (DEBUG only)."
 
     def handle(self, *args: Any, **options: Any) -> None:
         """Create or update demo portfolios when running with DEBUG=True."""
@@ -115,10 +121,9 @@ class Command(BaseCommand):
                 defaults={
                     "owner": owner,
                     "status": spec["status"],
-                    "theme": Portfolio.Theme.MINIMAL,
+                    "theme": spec["theme"],
                     "expires_at": spec["expires_at"],
                     "site_json": spec["site_json"],
                 },
             )
-            url = f"http://{slug}.{settings.BASE_DOMAIN}:8000/"
-            self.stdout.write(f"Seeded {slug} ({spec['status']}): {url}")
+            self.stdout.write(f"Seeded {slug} ({spec['status']}/{spec['theme']}): http://{slug}.{settings.BASE_DOMAIN}:8000/")

@@ -67,6 +67,7 @@ class Portfolio(models.Model):
         MINIMAL = "minimal", "Minimal"
         BENTO = "bento", "Bento"
         EDITORIAL = "editorial", "Editorial"
+        RESEARCHER = "researcher", "Researcher"
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,

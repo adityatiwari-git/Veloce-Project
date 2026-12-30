@@ -21,16 +21,10 @@ from apps.portfolios.schemas import SiteConfig
 from apps.portfolios.services import (
     GenerationLimitError,
     generate_and_save_portfolio_config,
+    get_theme_template,
     sanitize_site_data,
 )
 from apps.portfolios.validators import sanitize_vibe_prompt, validate_pdf_upload
-
-THEME_TEMPLATES: dict[str, str] = {
-    "minimal": "themes/minimal.html",
-    "bento": "themes/bento.html",
-    "editorial": "themes/editorial.html",
-    "researcher": "themes/researcher.html",
-}
 
 
 def build_portfolio_live_url(slug: str) -> str:
@@ -252,7 +246,7 @@ def preview_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
 def preview_render_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
     """Render the isolated iframe preview using the portfolio's active theme."""
     portfolio = get_object_or_404(Portfolio, pk=portfolio_id, owner=request.user)
-    template = THEME_TEMPLATES.get(portfolio.theme, "themes/minimal.html")
+    template = get_theme_template(portfolio.theme)
     context = {
         "portfolio": portfolio,
         "site": sanitize_site_data(portfolio.site_json),

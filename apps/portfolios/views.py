@@ -5,7 +5,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
 from apps.portfolios.models import Portfolio
-from apps.portfolios.services import sanitize_site_data
+from apps.portfolios.services import get_theme_template, sanitize_site_data
 
 
 def _render_status_page(
@@ -54,14 +54,14 @@ def _render_gate_or_portfolio(
 def _render_live_portfolio(
     request: HttpRequest, portfolio: Portfolio
 ) -> HttpResponse:
-    """Render a live portfolio using the Minimal theme and sanitized links."""
+    """Render a live portfolio using its selected theme and sanitized links."""
     context = {
         "portfolio": portfolio,
         "site": sanitize_site_data(portfolio.site_json),
         "site_name": settings.SITE_NAME,
         "main_site_url": settings.MAIN_SITE_URL,
     }
-    return render(request, "themes/minimal.html", context, status=200)
+    return render(request, get_theme_template(portfolio.theme), context, status=200)
 
 
 def public_portfolio_view(request: HttpRequest) -> HttpResponse:

@@ -5,6 +5,18 @@ from urllib.parse import urlparse
 
 from apps.portfolios.models import RESERVED_SLUGS
 
+THEME_TEMPLATES: dict[str, str] = {
+    "minimal": "themes/minimal.html",
+    "bento": "themes/bento.html",
+    "editorial": "themes/editorial.html",
+    "researcher": "themes/researcher.html",
+}
+
+
+def get_theme_template(theme: str) -> str:
+    """Return the Django template path for a portfolio theme name."""
+    return THEME_TEMPLATES.get(theme, "themes/minimal.html")
+
 
 def extract_subdomain_slug(host: str, base_domain: str) -> str | None:
     """Return a valid tenant subdomain slug from an HTTP Host header, or None."""
