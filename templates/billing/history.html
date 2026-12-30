@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Receipts — {{ site_name }}{% endblock %}
+{% block content %}
+<section class="container" style="padding:2.5rem 1rem;">
+  <h1 style="margin:0 0 0.3rem;font-size:1.7rem;">Payment receipts</h1>
+  <p style="margin:0 0 1.5rem;color:var(--muted);">All one-time UPI orders associated with your account.</p>
+  <div class="card table-wrap">
+    {% if orders %}
+      <table class="clean-table">
+        <thead>
+          <tr>
+            <th>Order ID</th>
+            <th>Subdomain</th>
+            <th>Duration</th>
+            <th>Amount (&#8377;)</th>
+            <th>Status</th>
+            <th>Date</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for order in orders %}
+            <tr>
+              <td><code>{{ order.razorpay_order_id }}</code></td>
+              <td>{{ order.portfolio_slug_snapshot|default:order.portfolio.slug }}</td>
+              <td>{{ order.duration_days }} days</td>
+              <td>{% widthratio order.amount_paise 100 1 %}</td>
+              <td>{% if order.is_paid %}<span class="pill pill-live">Paid</span>{% else %}<span class="pill pill-draft">Pending</span>{% endif %}</td>
+              <td>{{ order.paid_at|default:order.created_at|date:"Y-m-d" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p style="margin:0;color:var(--muted);">No payment orders yet.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -30,6 +30,7 @@ class PaymentOrderAdmin(admin.ModelAdmin):
     readonly_fields = (
         "razorpay_order_id",
         "razorpay_payment_id",
+        "portfolio_slug_snapshot",
         "created_at",
         "paid_at",
     )

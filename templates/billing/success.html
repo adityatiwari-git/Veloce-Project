@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Live — {{ portfolio.slug }}.{{ base_domain }}{% endblock %}
+{% block content %}
+<section class="container container-narrow" style="padding:3.5rem 1rem;">
+  <div class="card">
+    <span class="pill pill-live" style="margin-bottom:0.75rem;">Live</span>
+    <h1 style="margin:0 0 0.4rem;font-size:1.6rem;">Your portfolio is live</h1>
+    <p style="margin:0 0 1.25rem;color:var(--muted);">
+      Active for {{ order.duration_days }} days. Receipt ID: <code>{{ order.razorpay_order_id }}</code>
+    </p>
+    <div style="display:flex;flex-wrap:wrap;gap:0.6rem;">
+      <a href="{{ live_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open {{ portfolio.slug }}.{{ base_domain }}</a>
+      <button type="button" class="btn btn-secondary" data-copy-text="{{ live_url }}">Copy link</button>
+      <a href="/dashboard/" class="btn btn-secondary">Back to dashboard</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

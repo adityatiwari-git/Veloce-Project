@@ -5,6 +5,7 @@ from django.contrib import admin
 from django.http import HttpRequest, JsonResponse
 from django.urls import path
 
+from apps.billing import views as billing_views
 from apps.portfolios import auth_views, builder_views
 
 
@@ -38,4 +39,9 @@ urlpatterns = [
     path("preview/<int:portfolio_id>/theme/", builder_views.switch_theme_view, name="switch_theme"),
     path("preview/<int:portfolio_id>/edit/", builder_views.edit_inline_view, name="edit_inline"),
     path("preview/<int:portfolio_id>/regenerate/", builder_views.regenerate_portfolio_view, name="regenerate"),
+    path("billing/checkout/<int:portfolio_id>/", billing_views.checkout_view, name="billing_checkout"),
+    path("billing/dev-complete/<int:portfolio_id>/", billing_views.dev_complete_view, name="billing_dev_complete"),
+    path("billing/verify/", billing_views.verify_payment_view, name="billing_verify"),
+    path("billing/webhook/", billing_views.webhook_view, name="billing_webhook"),
+    path("billing/history/", billing_views.history_view, name="billing_history"),
 ]

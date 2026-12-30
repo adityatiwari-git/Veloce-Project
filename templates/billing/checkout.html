@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Publish {{ portfolio.slug }} — {{ site_name }}{% endblock %}
+{% block content %}
+<section class="container container-narrow" style="padding:3rem 1rem;">
+  <h1 style="margin:0 0 0.35rem;font-size:1.75rem;">Publish {{ portfolio.slug }}.{{ base_domain }}</h1>
+  <p style="margin:0 0 1.5rem;color:var(--muted);">One-time UPI payment. No auto-renewal or recurring debit.</p>
+
+  {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+  {% endif %}
+
+  {% if plans %}
+    <div class="grid grid-2">
+      {% for plan in plans %}
+        <div class="card card-hover" {% if plan.duration_days == 90 %}style="border-color:var(--accent);"{% endif %}>
+          <strong style="font-size:0.94rem;color:var(--muted);">{{ plan.label }}</strong>
+          <p class="price-figure">&#8377;{{ plan.display_inr }}</p>
+          <p class="field-hint" style="margin:0 0 1.1rem;">{{ plan.note }}</p>
+          {% if dev_fallback %}
+            <form method="post" action="/billing/dev-complete/{{ portfolio.pk }}/">
+              {% csrf_token %}
+              <input type="hidden" name="duration_days" value="{{ plan.duration_days }}">
+              <button type="submit" class="btn btn-primary" style="width:100%;">Complete Test Payment (Local Dev Only)</button>
+            </form>
+          {% else %}
+            <form method="post" action="/billing/checkout/{{ portfolio.pk }}/">
+              {% csrf_token %}
+              <input type="hidden" name="duration_days" value="{{ plan.duration_days }}">
+              <button type="submit" class="btn btn-primary" style="width:100%;">Pay &#8377;{{ plan.display_inr }} via UPI</button>
+            </form>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {% if order and razorpay_key_id %}
+    <div class="card" style="margin-top:1.5rem;">
+      <p style="margin:0 0 0.75rem;">Order ready for <strong>&#8377;{% widthratio order.amount_paise 100 1 %}</strong> ({{ order.duration_days }} days).</p>
+      <button type="button" id="rzp-pay-btn" class="btn btn-primary">Open Razorpay UPI Checkout</button>
+      <form id="rzp-verify-form" method="post" action="/billing/verify/" style="display:none;">
+        {% csrf_token %}
+        <input type="hidden" name="razorpay_order_id" id="rzp-order-id">
+        <input type="hidden" name="razorpay_payment_id" id="rzp-payment-id">
+        <input type="hidden" name="razorpay_signature" id="rzp-signature">
+      </form>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
+{% block extra_js %}
+{% if order and razorpay_key_id %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+document.getElementById("rzp-pay-btn").addEventListener("click", function () {
+  const rzp = new Razorpay({
+    key: "{{ razorpay_key_id }}",
+    amount: "{{ order.amount_paise }}",
+    currency: "INR",
+    name: "{{ site_name }}",
+    description: "{{ portfolio.slug }}.{{ base_domain }} ({{ order.duration_days }} days)",
+    order_id: "{{ order.razorpay_order_id }}",
+    handler: function (resp) {
+      document.getElementById("rzp-order-id").value = resp.razorpay_order_id;
+      document.getElementById("rzp-payment-id").value = resp.razorpay_payment_id;
+      document.getElementById("rzp-signature").value = resp.razorpay_signature;
+      document.getElementById("rzp-verify-form").submit();
+    },
+  });
+  rzp.open();
+});
+</script>
+{% endif %}
+{% endblock %}

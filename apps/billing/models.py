@@ -18,8 +18,13 @@ class PaymentOrder(models.Model):
     )
     portfolio = models.ForeignKey(
         "portfolios.Portfolio",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="payment_orders",
+    )
+    portfolio_slug_snapshot = models.CharField(
+        max_length=30,
+        blank=True,
+        default="",
     )
     razorpay_order_id = models.CharField(
         max_length=100,
