@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — {{ site_name }}{% endblock %}
+{% block content %}
+<section class="container" style="padding:2.5rem 1rem;">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1.5rem;">
+    <div>
+      <h1 style="margin:0;font-size:1.75rem;">Your portfolios</h1>
+      <p style="margin:0.2rem 0 0;color:var(--muted);font-size:0.94rem;">Manage drafts, previews, renewals, and live links.</p>
+    </div>
+    <a href="/create/" class="btn btn-primary">New portfolio</a>
+  </div>
+
+  {% if cards %}
+    <div class="tabs" role="tablist" aria-label="Filter portfolios">
+      <button type="button" class="tab-btn is-active" data-filter="all">All</button>
+      <button type="button" class="tab-btn" data-filter="live">Live</button>
+      <button type="button" class="tab-btn" data-filter="draft">Drafts</button>
+      <button type="button" class="tab-btn" data-filter="expired">Expired</button>
+    </div>
+
+    <div class="grid grid-2">
+      {% for card in cards %}
+        <article class="card card-hover" data-portfolio-card data-status="{{ card.state_key }}">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;">
+            <div>
+              <h2 style="margin:0;font-size:1.12rem;">{{ card.portfolio.slug }}.{{ base_domain }}</h2>
+              <p class="field-hint" style="margin:0.2rem 0 0;">
+                Theme: {{ card.portfolio.get_theme_display }}
+                {% if card.state_key == 'live' %} &middot; {{ card.days_left }} day{{ card.days_left|pluralize }} left{% endif %}
+              </p>
+            </div>
+            <span class="pill pill-{{ card.state_key }}">{{ card.state_label }}</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:1.25rem;">
+            <a href="/preview/{{ card.portfolio.pk }}/" class="btn btn-secondary btn-sm">Edit preview</a>
+            {% if card.state_key == 'live' %}
+              <a href="{{ card.live_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Open live</a>
+              <button type="button" class="btn btn-secondary btn-sm" data-copy-text="{{ card.live_url }}">Copy link</button>
+              <a href="/billing/checkout/{{ card.portfolio.pk }}/" class="btn btn-primary btn-sm">Renew</a>
+            {% elif card.state_key == 'suspended' %}
+              <span class="field-hint" style="align-self:center;margin:0;">Suspended</span>
+            {% else %}
+              <a href="/billing/checkout/{{ card.portfolio.pk }}/" class="btn btn-primary btn-sm">
+                {% if card.state_key == 'draft' %}Go live{% else %}Renew{% endif %}
+              </a>
+            {% endif %}
+            <button type="button" class="btn btn-danger btn-sm" data-open-overlay="delete-modal" data-delete-url="/portfolio/{{ card.portfolio.pk }}/delete/">Delete</button>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card" style="text-align:center;padding:3rem 1.5rem;">
+      <h2 style="margin:0 0 0.4rem;font-size:1.2rem;">No portfolios yet</h2>
+      <p style="margin:0 0 1.25rem;color:var(--muted);">Upload a PDF resume or enter your details manually to build your first preview.</p>
+      <a href="/create/" class="btn btn-primary">Create your first portfolio</a>
+    </div>
+  {% endif %}
+</section>
+
+<div id="delete-modal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+  <div class="modal-panel">
+    <h2 id="delete-title" style="margin:0 0 0.5rem;font-size:1.2rem;">Delete portfolio?</h2>
+    <p style="margin:0 0 1.25rem;color:var(--muted);font-size:0.94rem;">This removes the draft. Portfolios with payment receipts are kept automatically for billing records.</p>
+    <form method="post" action="">
+      {% csrf_token %}
+      <div style="display:flex;justify-content:flex-end;gap:0.6rem;">
+        <button type="button" class="btn btn-secondary btn-sm" data-close-overlay>Cancel</button>
+        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

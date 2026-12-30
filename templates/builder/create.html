@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Create portfolio — {{ site_name }}{% endblock %}
+{% block content %}
+<section class="container container-narrow" style="padding:2.5rem 1rem;">
+  <h1 style="margin:0 0 0.35rem;font-size:1.75rem;">Create a portfolio</h1>
+  <p style="margin:0 0 1.5rem;color:var(--muted);">Choose a subdomain, add your resume or details, and preview privately.</p>
+
+  {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="/create/" enctype="multipart/form-data" class="card" data-gen-form data-tab-group>
+    {% csrf_token %}
+    <input type="hidden" name="mode" value="{{ posted.mode|default:'pdf' }}" data-mode-input>
+
+    <div class="field">
+      <label for="id_slug">Subdomain slug</label>
+      <div class="slug-group">
+        <input id="id_slug" name="slug" type="text" required minlength="3" maxlength="30" placeholder="rahul-dev" value="{{ posted.slug|default:'' }}" data-slug-check autocomplete="off">
+        <span class="slug-suffix">.{{ base_domain }}</span>
+      </div>
+      <p id="slug-status" class="field-hint">3-30 lowercase letters, numbers, or hyphens.</p>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Input method">
+      <button type="button" class="tab-btn {% if posted.mode != 'manual' %}is-active{% endif %}" data-tab-target="pdf">Upload PDF</button>
+      <button type="button" class="tab-btn {% if posted.mode == 'manual' %}is-active{% endif %}" data-tab-target="manual">Manual entry</button>
+    </div>
+
+    <div class="tab-pane {% if posted.mode != 'manual' %}is-active{% endif %}" data-tab-pane="pdf">
+      <div class="field">
+        <label for="id_resume_pdf">Resume PDF (max 5 MB)</label>
+        <input id="id_resume_pdf" name="resume_pdf" type="file" accept=".pdf,application/pdf">
+        <p class="field-hint">Parsed in memory and never stored on disk. Free cap: {{ max_free_generations }} AI generations per portfolio.</p>
+      </div>
+    </div>
+
+    <div class="tab-pane {% if posted.mode == 'manual' %}is-active{% endif %}" data-tab-pane="manual">
+      <div class="grid grid-2">
+        <div class="field">
+          <label for="id_manual_name">Full name</label>
+          <input id="id_manual_name" name="manual_name" type="text" value="{{ posted.manual_name|default:'' }}" placeholder="Priya Nair">
+        </div>
+        <div class="field">
+          <label for="id_manual_headline">Headline</label>
+          <input id="id_manual_headline" name="manual_headline" type="text" value="{{ posted.manual_headline|default:'' }}" placeholder="Backend Developer">
+        </div>
+      </div>
+      <div class="grid grid-2">
+        <div class="field">
+          <label for="id_manual_location">Location</label>
+          <input id="id_manual_location" name="manual_location" type="text" value="{{ posted.manual_location|default:'' }}" placeholder="Bengaluru, India">
+        </div>
+        <div class="field">
+          <label for="id_manual_email">Display email</label>
+          <input id="id_manual_email" name="manual_email" type="email" value="{{ posted.manual_email|default:'' }}" placeholder="you@example.com">
+        </div>
+      </div>
+      <div class="field">
+        <label for="id_manual_bio">Short bio</label>
+        <textarea id="id_manual_bio" name="manual_bio" placeholder="One or two plain sentences about what you build or study.">{{ posted.manual_bio|default:'' }}</textarea>
+      </div>
+      <div class="field">
+        <label for="id_manual_skills">Skills (comma-separated)</label>
+        <input id="id_manual_skills" name="manual_skills" type="text" value="{{ posted.manual_skills|default:'' }}" placeholder="Python, Django, PostgreSQL">
+      </div>
+      <div class="grid grid-2">
+        <div class="field">
+          <label for="id_project_title">Featured project title</label>
+          <input id="id_project_title" name="project_title" type="text" value="{{ posted.project_title|default:'' }}" placeholder="Optional">
+        </div>
+        <div class="field">
+          <label for="id_project_url">Project link (https://)</label>
+          <input id="id_project_url" name="project_url" type="url" value="{{ posted.project_url|default:'' }}" placeholder="https://github.com/...">
+        </div>
+      </div>
+      <div class="field">
+        <label for="id_project_description">Project description</label>
+        <input id="id_project_description" name="project_description" type="text" value="{{ posted.project_description|default:'' }}" placeholder="Short summary (1-2 sentences)">
+      </div>
+      <div class="grid grid-2">
+        <div class="field">
+          <label for="id_link_label">Profile link label</label>
+          <input id="id_link_label" name="link_label" type="text" value="{{ posted.link_label|default:'' }}" placeholder="GitHub">
+        </div>
+        <div class="field">
+          <label for="id_link_url">Profile link URL (https://)</label>
+          <input id="id_link_url" name="link_url" type="url" value="{{ posted.link_url|default:'' }}" placeholder="https://github.com/you">
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="id_vibe_prompt">Style note (optional)</label>
+      <input id="id_vibe_prompt" name="vibe_prompt" type="text" maxlength="400" value="{{ posted.vibe_prompt|default:'' }}" placeholder="Brief focus or tone for structuring your resume">
+      <div class="chip-row">
+        {% for chip in vibe_chips %}
+          <button type="button" class="chip" data-vibe-chip="{{ chip }}" data-target="id_vibe_prompt">{{ chip }}</button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Theme</label>
+      <div class="theme-grid">
+        {% for value, label in themes %}
+          <label class="theme-option">
+            <input type="radio" name="theme" value="{{ value }}" {% if posted.theme == value or not posted.theme and value == 'minimal' %}checked{% endif %}>
+            <span class="theme-card">
+              <strong>{{ label }}</strong>
+              <span>Clean layout</span>
+            </span>
+          </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary" style="width:100%;margin-top:0.5rem;">Generate private preview</button>
+  </form>
+</section>
+
+<div id="gen-overlay" class="gen-overlay" role="status" aria-live="polite">
+  <div class="card" style="text-align:center;min-width:260px;">
+    <p id="gen-overlay-text" style="margin:0;font-weight:500;">Reading your PDF...</p>
+    <p class="field-hint" style="margin-top:0.4rem;">This usually takes a few seconds.</p>
+  </div>
+</div>
+{% endblock %}

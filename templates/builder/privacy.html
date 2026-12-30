@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Privacy Policy — {{ site_name }}{% endblock %}
+{% block content %}
+<section class="container container-narrow" style="padding:3rem 1rem;">
+  <h1 style="margin:0 0 1rem;">Privacy Policy</h1>
+  <div class="card">
+    <h2 style="font-size:1.05rem;margin-top:0;">PDF handling</h2>
+    <p style="color:var(--muted);">Uploaded resume PDFs are read strictly in memory to extract structured text fields and are never stored on disk after extraction finishes.</p>
+    <h2 style="font-size:1.05rem;">Retention and expiry</h2>
+    <p style="color:var(--muted);">When a portfolio expires, it switches to a paused screen that hides your resume details. Portfolio data is kept for a 60-day grace period so you can renew before cleanup. Payment receipts are retained separately for accounting.</p>
+    <h2 style="font-size:1.05rem;">Analytics and referrals</h2>
+    <p style="color:var(--muted);margin-bottom:0;">Referral clicks from footer links log only the slug and path—no raw IP addresses are stored. Rate-limit keys use a short-lived SHA-256 hash in cache memory.</p>
+  </div>
+</section>
+{% endblock %}

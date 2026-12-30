@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Offline — {{ site_name }}{% endblock %}
+{% block content %}
+<section class="container container-narrow" style="padding:4rem 1rem;">
+  <div class="card">
+    <h1 style="margin:0 0 0.5rem;font-size:1.45rem;">You appear to be offline</h1>
+    <p style="margin:0 0 1.25rem;color:var(--muted);">Check your connection and try reloading this page.</p>
+    <a class="btn btn-primary" href="/">Retry</a>
+  </div>
+</section>
+{% endblock %}

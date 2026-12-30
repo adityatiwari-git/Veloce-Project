@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Preview {{ portfolio.slug }} — {{ site_name }}{% endblock %}
+{% block content %}
+<section class="container" style="padding:1.75rem 1rem 3rem;">
+  <div class="preview-toolbar">
+    <div>
+      <strong style="font-size:1rem;">{{ portfolio.slug }}.{{ base_domain }}</strong>
+      <p class="field-hint" style="margin:0.15rem 0 0;">
+        Free AI generations left: {{ generations_remaining }} / {{ max_free_generations }}
+      </p>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
+      <select id="theme-switcher" aria-label="Theme" style="min-height:38px;padding:0.35rem 0.6rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);">
+        {% for value, label in themes %}
+          <option value="{{ value }}" {% if portfolio.theme == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button type="button" class="btn btn-secondary btn-sm" id="frame-desktop">Desktop</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="frame-mobile">Mobile</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-open-overlay="inline-editor-drawer">Edit text</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-open-overlay="regen-modal">Regenerate</button>
+      <a href="/billing/checkout/{{ portfolio.pk }}/" class="btn btn-primary btn-sm">Publish live</a>
+    </div>
+  </div>
+
+  <div class="preview-stage">
+    <iframe id="preview-frame" class="preview-frame" src="/preview/{{ portfolio.pk }}/render/" title="Portfolio preview"></iframe>
+  </div>
+</section>
+
+<div id="inline-editor-drawer" class="overlay drawer-overlay" role="dialog" aria-modal="true" aria-labelledby="editor-title">
+  <div class="drawer-panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+      <h2 id="editor-title" style="margin:0;font-size:1.2rem;">Edit portfolio data</h2>
+      <button type="button" class="btn btn-secondary btn-sm" data-close-overlay>Close</button>
+    </div>
+    <p class="field-hint" style="margin:0 0 0.75rem;">Every save is checked against our schema and https-only link filter.</p>
+    <div id="inline-error" class="alert alert-error" style="display:none;"></div>
+    <div class="field">
+      <label for="inline-json">Portfolio JSON</label>
+      <textarea id="inline-json" style="min-height:420px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:0.84rem;">{{ site_json_text }}</textarea>
+    </div>
+    <button type="button" id="save-inline-btn" class="btn btn-primary" style="width:100%;">Save changes</button>
+  </div>
+</div>
+
+<div id="regen-modal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="regen-title">
+  <div class="modal-panel">
+    <h2 id="regen-title" style="margin:0 0 0.4rem;font-size:1.2rem;">Regenerate from PDF</h2>
+    <p class="field-hint" style="margin:0 0 1rem;">{{ generations_remaining }} of {{ max_free_generations }} free generations remaining.</p>
+    <form method="post" action="/preview/{{ portfolio.pk }}/regenerate/" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="field">
+        <label for="regen_pdf">Resume PDF</label>
+        <input id="regen_pdf" name="resume_pdf" type="file" accept=".pdf,application/pdf" required>
+      </div>
+      <div class="field">
+        <label for="regen_vibe">Style note</label>
+        <input id="regen_vibe" name="vibe_prompt" type="text" maxlength="400" value="{{ portfolio.vibe_prompt }}">
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:0.6rem;">
+        <button type="button" class="btn btn-secondary btn-sm" data-close-overlay>Cancel</button>
+        <button type="submit" class="btn btn-primary btn-sm" {% if generations_remaining == 0 %}disabled{% endif %}>Regenerate</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  const frame = document.getElementById("preview-frame");
+  const switcher = document.getElementById("theme-switcher");
+  document.getElementById("frame-desktop").addEventListener("click", () => frame.classList.remove("is-mobile"));
+  document.getElementById("frame-mobile").addEventListener("click", () => frame.classList.add("is-mobile"));
+
+  switcher.addEventListener("change", async () => {
+    frame.classList.add("is-fading");
+    const body = new URLSearchParams({ theme: switcher.value });
+    const res = await fetch("/preview/{{ portfolio.pk }}/theme/", {
+      method: "POST",
+      headers: { "X-CSRFToken": window.veloce.getCsrfToken(), "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    });
+    if (res.ok) {
+      frame.contentWindow.location.reload();
+      window.veloce.showToast("Theme updated.");
+    } else {
+      window.veloce.showToast("Could not switch theme.", true);
+    }
+    setTimeout(() => frame.classList.remove("is-fading"), 220);
+  });
+
+  document.getElementById("save-inline-btn").addEventListener("click", async () => {
+    const errBox = document.getElementById("inline-error");
+    errBox.style.display = "none";
+    const text = document.getElementById("inline-json").value;
+    const res = await fetch("/preview/{{ portfolio.pk }}/edit/", {
+      method: "POST",
+      headers: { "X-CSRFToken": window.veloce.getCsrfToken(), "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ site_json: text }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      document.getElementById("inline-editor-drawer").classList.remove("is-open");
+      frame.contentWindow.location.reload();
+      window.veloce.showToast("Changes saved.");
+    } else {
+      errBox.textContent = data.error || "Could not save edits.";
+      errBox.style.display = "block";
+    }
+  });
+})();
+</script>
+{% endblock %}

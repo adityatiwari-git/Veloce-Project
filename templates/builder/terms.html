@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Terms of Use — {{ site_name }}{% endblock %}
+{% block content %}
+<section class="container container-narrow" style="padding:3rem 1rem;">
+  <h1 style="margin:0 0 1rem;">Terms of Use</h1>
+  <div class="card">
+    <h2 style="font-size:1.05rem;margin-top:0;">One-time payments</h2>
+    <p style="color:var(--muted);">Plans are one-time UPI payments for 30 or 90 days of hosting on {{ base_domain }}. There is no automatic renewal or recurring debit.</p>
+    <h2 style="font-size:1.05rem;">Attribution footer</h2>
+    <p style="color:var(--muted);">Live portfolios include a small non-removable "Built with {{ site_name }}" link in the footer.</p>
+    <h2 style="font-size:1.05rem;">Acceptable use and suspension</h2>
+    <p style="color:var(--muted);margin-bottom:0;">Do not publish misleading, unlawful, or abusive content. Subdomains that violate these rules may be suspended immediately and cannot be reactivated without review.</p>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Create account — {{ site_name }}{% endblock %}
+{% block content %}
+<section class="container container-narrow" style="padding:3rem 1rem;">
+  <div class="card" style="max-width:440px;margin:0 auto;">
+    <h1 style="margin:0 0 0.35rem;font-size:1.5rem;">Create account</h1>
+    <p style="margin:0 0 1.4rem;color:var(--muted);font-size:0.94rem;">Build and preview before paying anything.</p>
+    <form method="post" action="/auth/signup/">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      {% if form.non_field_errors %}
+        <div class="alert alert-error">{{ form.non_field_errors }}</div>
+      {% endif %}
+      <div class="field">
+        <label for="id_username">Username</label>
+        <input id="id_username" name="username" type="text" required autocomplete="username" value="{{ form.username.value|default:'' }}">
+        {% if form.username.errors %}<p class="field-error">{{ form.username.errors|join:" " }}</p>{% endif %}
+      </div>
+      <div class="field">
+        <label for="id_password1">Password</label>
+        <div class="password-wrap">
+          <input id="id_password1" name="password1" type="password" required autocomplete="new-password">
+          <button type="button" class="password-toggle" data-password-toggle="id_password1">Show</button>
+        </div>
+        {% if form.password1.errors %}<p class="field-error">{{ form.password1.errors|join:" " }}</p>{% endif %}
+      </div>
+      <div class="field">
+        <label for="id_password2">Confirm password</label>
+        <div class="password-wrap">
+          <input id="id_password2" name="password2" type="password" required autocomplete="new-password">
+          <button type="button" class="password-toggle" data-password-toggle="id_password2">Show</button>
+        </div>
+        {% if form.password2.errors %}<p class="field-error">{{ form.password2.errors|join:" " }}</p>{% endif %}
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Create account</button>
+    </form>
+    <p class="field-hint" style="margin-top:1.1rem;text-align:center;">
+      Already have an account? <a href="/auth/login/">Log in</a>
+    </p>
+  </div>
+</section>
+{% endblock %}
