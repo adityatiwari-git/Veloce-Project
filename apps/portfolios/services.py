@@ -122,29 +122,29 @@ def _assert_generation_available(portfolio_id: int) -> None:
 
 
 def generate_and_save_portfolio_config(
-    portfolio_id: int,
-    pdf_bytes: bytes,
-    vibe_prompt: str,
+    portfolio_id: int, pdf_bytes: bytes, vibe_prompt: str
 ) -> Any:
     """Run Gemini outside the lock and atomically increment generation_count on success."""
     from django.conf import settings
     from django.db import transaction
-
-    from apps.portfolios.ai_service import extract_resume_to_config
+    from apps.portfolios.ai_service import PortfolioGenerationError, extract_resume_to_config
+    from apps.portfolios.analytics import record_event
     from apps.portfolios.models import Portfolio
     from apps.portfolios.validators import sanitize_vibe_prompt
 
     cleaned_vibe = sanitize_vibe_prompt(vibe_prompt)
     _assert_generation_available(portfolio_id)
-    config = extract_resume_to_config(pdf_bytes, cleaned_vibe)
+    try:
+        config = extract_resume_to_config(pdf_bytes, cleaned_vibe)
+    except PortfolioGenerationError:
+        record_event("ai_failed", metadata={"portfolio_id": portfolio_id})
+        raise
     with transaction.atomic():
         locked = Portfolio.objects.select_for_update().get(pk=portfolio_id)
         if locked.generation_count >= settings.MAX_FREE_GENERATIONS:
-            raise GenerationLimitError(
-                f"Free generation limit ({settings.MAX_FREE_GENERATIONS}) reached. Edit text inline instead."
-            )
-        locked.site_json = config.model_dump()
-        locked.vibe_prompt = cleaned_vibe
+            raise GenerationLimitError(f"Free limit ({settings.MAX_FREE_GENERATIONS}) reached.")
+        locked.site_json, locked.vibe_prompt = config.model_dump(), cleaned_vibe
         locked.generation_count += 1
         locked.save(update_fields=["site_json", "vibe_prompt", "generation_count", "updated_at"])
+        record_event("ai_generated", user=locked.owner, portfolio=locked)
         return locked

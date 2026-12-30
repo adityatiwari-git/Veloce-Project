@@ -15,6 +15,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from pydantic import ValidationError as PydanticValidationError
 
 from apps.portfolios.ai_service import PortfolioGenerationError, build_manual_site_config
+from apps.portfolios.analytics import record_event, record_referral_click
 from apps.portfolios.models import Portfolio, normalize_slug, validate_portfolio_slug
 from apps.portfolios.rate_limit import get_client_key, is_rate_limited, rate_limit_response
 from apps.portfolios.schemas import SiteConfig
@@ -73,6 +74,8 @@ def landing_view(request: HttpRequest) -> HttpResponse:
     ref = (request.GET.get("ref") or "").strip().lower()
     if ref and len(ref) <= 30:
         request.session["referred_by_slug"] = ref
+        record_referral_click(ref, request.path)
+    record_event("landing_viewed", user=request.user)
     return render(request, "builder/landing.html", {"examples": _demo_example_links()})
 
 
@@ -163,6 +166,7 @@ def _create_draft_by_mode(
             owner=request.user, slug=slug, theme=theme, vibe_prompt=vibe,
             site_json=config.model_dump(), status=Portfolio.Status.DRAFT,
         )
+        record_event("portfolio_created", user=request.user, portfolio=portfolio, metadata={"mode": "manual"})
         return portfolio, ""
     if is_rate_limited("ai", get_client_key(request), limit=6, window_seconds=60):
         return None, "Too many generation attempts. Wait a minute and try again."
@@ -179,6 +183,7 @@ def _create_draft_by_mode(
     except (PortfolioGenerationError, GenerationLimitError) as exc:
         portfolio.delete()
         return None, str(exc)
+    record_event("portfolio_created", user=request.user, portfolio=portfolio, metadata={"mode": "pdf"})
     return portfolio, ""
 
 
@@ -230,6 +235,7 @@ def delete_portfolio_view(request: HttpRequest, portfolio_id: int) -> HttpRespon
 def preview_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
     """Render the private owner-only preview workspace and inline editor."""
     portfolio = get_object_or_404(Portfolio, pk=portfolio_id, owner=request.user)
+    record_event("preview_viewed", user=request.user, portfolio=portfolio)
     remaining = max(0, settings.MAX_FREE_GENERATIONS - portfolio.generation_count)
     context = {
         "portfolio": portfolio,
@@ -266,6 +272,7 @@ def switch_theme_view(request: HttpRequest, portfolio_id: int) -> JsonResponse:
         return JsonResponse({"ok": False, "error": "Invalid theme choice."}, status=400)
     portfolio.theme = theme
     portfolio.save(update_fields=["theme", "updated_at"])
+    record_event("theme_switched", user=request.user, portfolio=portfolio, metadata={"theme": theme})
     return JsonResponse({"ok": True, "theme": theme})
 
 

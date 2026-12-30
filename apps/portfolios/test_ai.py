@@ -19,32 +19,26 @@ class SiteConfigSchemaTests(TestCase):
 
     def test_strips_html_control_chars_and_filters_urls(self) -> None:
         """Remove HTML tags, control chars, and non-https URLs from nested data."""
-        cfg = SiteConfig.model_validate(
-            {
-                "name": "<b>Ananya</b>\x00 Rao",
-                "headline": "<script>alert(1)</script>ML Engineer",
-                "orcid_url": "http://orcid.org/0000-0000-0000-0001",
-                "links": [
-                    {"label": "BadJS", "url": "javascript:alert(1)"},
-                    {"label": "BadHTTP", "url": "http://example.com"},
-                    {"label": "GitHub", "url": "https://github.com/ananya"},
-                ],
-                "projects": [
-                    {"name": "LegacyKey", "description": "Works fine", "url": "javascript:x"},
-                ],
-                "skills": ["Python", "python", "  Django  ", ""],
-                "education": ["B.Sc. Computer Science"],
-                "publications": [{"title": "Paper A", "url": "https://doi.org/10.1/abc"}],
-                "coursework": ["Algorithms", "algorithms", "Databases"],
-            }
-        )
+        cfg = SiteConfig.model_validate({
+            "name": "<b>Ananya</b>\x00 Rao",
+            "headline": "<script>alert(1)</script>ML Engineer",
+            "orcid_url": "http://orcid.org/0000-0000-0000-0001",
+            "links": [
+                {"label": "BadJS", "url": "javascript:alert(1)"},
+                {"label": "BadHTTP", "url": "http://example.com"},
+                {"label": "GitHub", "url": "https://github.com/ananya"},
+            ],
+            "projects": [{"name": "LegacyKey", "description": "Works fine", "url": "javascript:x"}],
+            "skills": ["Python", "python", "  Django  ", ""],
+            "education": ["B.Sc. Computer Science"],
+            "publications": [{"title": "Paper A", "url": "https://doi.org/10.1/abc"}],
+            "coursework": ["Algorithms", "algorithms", "Databases"],
+        })
         self.assertEqual(cfg.name, "Ananya Rao")
         self.assertEqual(cfg.headline, "alert(1)ML Engineer")
         self.assertEqual(cfg.orcid_url, "")
-        self.assertEqual(len(cfg.links), 1)
-        self.assertEqual(cfg.links[0].url, "https://github.com/ananya")
-        self.assertEqual(cfg.projects[0].title, "LegacyKey")
-        self.assertEqual(cfg.projects[0].url, "")
+        self.assertEqual([l.url for l in cfg.links], ["https://github.com/ananya"])
+        self.assertEqual((cfg.projects[0].title, cfg.projects[0].url), ("LegacyKey", ""))
         self.assertEqual(cfg.skills, ["Python", "Django"])
         self.assertEqual(cfg.education[0].degree, "B.Sc. Computer Science")
         self.assertEqual(cfg.coursework, ["Algorithms", "Databases"])

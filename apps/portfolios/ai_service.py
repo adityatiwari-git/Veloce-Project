@@ -108,29 +108,21 @@ def extract_resume_to_config(
     if not pdf_bytes:
         raise PortfolioGenerationError("The uploaded PDF appears empty.")
     client = _create_genai_client()
-    model_name = settings.GEMINI_MODEL
-    retry_note = ""
+    model_name, retry_note = settings.GEMINI_MODEL, ""
     for attempt in range(2):
         prompt = _build_user_prompt(vibe_prompt, manual_hints, retry_note=retry_note)
         try:
-            raw_json = _request_structured_json(client, model_name, pdf_bytes, prompt)
-            return SiteConfig.model_validate_json(raw_json)
+            return SiteConfig.model_validate_json(_request_structured_json(client, model_name, pdf_bytes, prompt))
         except ValidationError:
             retry_note = "Previous output did not match the schema. Return valid JSON only."
             if attempt == 1:
-                raise PortfolioGenerationError(
-                    "Could not structure the resume cleanly. Try again or switch to Manual Entry."
-                )
+                raise PortfolioGenerationError("Could not structure the resume cleanly. Try Manual Entry.")
         except TimeoutError as exc:
-            raise PortfolioGenerationError(
-                "The AI service timed out. Please try again in a moment."
-            ) from exc
+            raise PortfolioGenerationError("The AI service timed out. Please try again.") from exc
         except PortfolioGenerationError:
             raise
         except Exception as exc:
-            raise PortfolioGenerationError(
-                "Could not process the PDF right now. Please try again or use Manual Entry."
-            ) from exc
+            raise PortfolioGenerationError("Could not process the PDF right now. Try Manual Entry.") from exc
     raise PortfolioGenerationError("Could not process the PDF right now.")
 
 

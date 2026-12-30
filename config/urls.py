@@ -6,7 +6,7 @@ from django.http import HttpRequest, JsonResponse
 from django.urls import path
 
 from apps.billing import views as billing_views
-from apps.portfolios import auth_views, builder_views
+from apps.portfolios import auth_views, builder_views, ops_views
 
 
 def health_check(request: HttpRequest) -> JsonResponse:
@@ -44,4 +44,5 @@ urlpatterns = [
     path("billing/verify/", billing_views.verify_payment_view, name="billing_verify"),
     path("billing/webhook/", billing_views.webhook_view, name="billing_webhook"),
     path("billing/history/", billing_views.history_view, name="billing_history"),
+    path("ops/analytics/", ops_views.ops_analytics_view, name="ops_analytics"),
 ]

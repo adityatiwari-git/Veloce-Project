@@ -51,29 +51,24 @@ def checkout_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
     """Render UPI plan selection and optionally initiate a Razorpay order."""
     portfolio = get_object_or_404(Portfolio, pk=portfolio_id, owner=request.user)
     if portfolio.status == Portfolio.Status.SUSPENDED:
-        return render(
-            request,
-            "billing/checkout.html",
-            {"portfolio": portfolio, "error": "This portfolio is suspended and cannot be renewed."},
-            status=403,
-        )
+        ctx = {"portfolio": portfolio, "error": "This portfolio is suspended and cannot be renewed."}
+        return render(request, "billing/checkout.html", ctx, status=403)
     order: PaymentOrder | None = None
     error = ""
     if request.method == "POST" and not _is_local_dev_fallback():
         try:
             days = int(request.POST.get("duration_days", 30))
             order = create_razorpay_order(request.user, portfolio, days)
+            from apps.portfolios.analytics import record_event
+            record_event("checkout_started", user=request.user, portfolio=portfolio, metadata={"duration_days": days})
         except (ValueError, PaymentError) as exc:
             error = str(exc)
-    context = {
-        "portfolio": portfolio,
-        "plans": get_plan_options(),
-        "order": order,
-        "error": error,
-        "razorpay_key_id": settings.RAZORPAY_KEY_ID,
+    ctx = {
+        "portfolio": portfolio, "plans": get_plan_options(), "order": order,
+        "error": error, "razorpay_key_id": settings.RAZORPAY_KEY_ID,
         "dev_fallback": _is_local_dev_fallback(),
     }
-    return render(request, "billing/checkout.html", context)
+    return render(request, "billing/checkout.html", ctx)
 
 
 @login_required
@@ -84,7 +79,10 @@ def dev_complete_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
         raise Http404("Local test payments are disabled.")
     portfolio = get_object_or_404(Portfolio, pk=portfolio_id, owner=request.user)
     try:
+        from apps.portfolios.analytics import record_event
+
         days = int(request.POST.get("duration_days", 30))
+        record_event("checkout_started", user=request.user, portfolio=portfolio, metadata={"duration_days": days, "dev": True})
         order = create_local_dev_order(request.user, portfolio, days)
         order, _ = fulfill_payment_order(
             order.razorpay_order_id, f"dev_pay_{uuid.uuid4().hex[:12]}", order.amount_paise

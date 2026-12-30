@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Analytics — {{ site_name }}{% endblock %}
+{% block content %}
+<section class="container" style="padding:2.5rem 1rem;">
+  <h1 style="margin:0 0 0.3rem;font-size:1.75rem;">Operations analytics</h1>
+  <p style="margin:0 0 1.5rem;color:var(--muted);">Staff-only funnel counts, AI health, revenue, and top referring subdomains.</p>
+
+  <div class="grid grid-3" style="margin-bottom:1.5rem;">
+    <div class="card">
+      <span class="field-hint">Total revenue</span>
+      <p class="price-figure" style="margin:0.2rem 0 0;">&#8377;{{ revenue_inr }}</p>
+    </div>
+    <div class="card">
+      <span class="field-hint">AI failure rate</span>
+      <p class="price-figure" style="margin:0.2rem 0 0;">{{ ai_failure_rate }}%</p>
+    </div>
+    <div class="card">
+      <span class="field-hint">Portfolio states</span>
+      <p style="margin:0.55rem 0 0;font-size:0.95rem;">
+        Live: <strong>{{ counts.live }}</strong> &middot;
+        Draft: <strong>{{ counts.draft }}</strong> &middot;
+        Expired: <strong>{{ counts.expired }}</strong> &middot;
+        Suspended: <strong>{{ counts.suspended }}</strong>
+      </p>
+    </div>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="card table-wrap">
+      <h2 style="margin:0 0 0.75rem;font-size:1.05rem;">Funnel events</h2>
+      {% if funnel %}
+        <table class="clean-table">
+          <thead><tr><th>Event</th><th>Count</th></tr></thead>
+          <tbody>
+            {% for name, count in funnel %}
+              <tr><td><code>{{ name }}</code></td><td>{{ count }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="field-hint">No funnel events recorded yet.</p>
+      {% endif %}
+    </div>
+
+    <div class="card table-wrap">
+      <h2 style="margin:0 0 0.75rem;font-size:1.05rem;">Top referring slugs</h2>
+      {% if top_refs %}
+        <table class="clean-table">
+          <thead><tr><th>Slug</th><th>Clicks</th></tr></thead>
+          <tbody>
+            {% for row in top_refs %}
+              <tr><td>{{ row.slug }}</td><td>{{ row.clicks }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="field-hint">No referral clicks recorded yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

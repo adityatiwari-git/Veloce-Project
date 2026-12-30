@@ -154,3 +154,53 @@ class Portfolio(models.Model):
         """Immediately suspend this portfolio for abuse control."""
         self.status = self.Status.SUSPENDED
         self.save(update_fields=["status", "updated_at"])
+
+
+class ReferralClick(models.Model):
+    """Logs viral footer referral clicks without storing raw IP addresses."""
+
+    slug = models.CharField(max_length=30, db_index=True)
+    path = models.CharField(max_length=200, default="/")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["slug", "created_at"], name="refclick_slug_created_idx"),
+        ]
+
+    def __str__(self) -> str:
+        """Return a readable summary of the referral click."""
+        return f"ref:{self.slug} -> {self.path}"
+
+
+class FunnelEvent(models.Model):
+    """Tracks key product funnel events for staff analytics."""
+
+    event_name = models.CharField(max_length=48, db_index=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="funnel_events",
+    )
+    portfolio = models.ForeignKey(
+        Portfolio,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="funnel_events",
+    )
+    metadata_json = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["event_name", "created_at"], name="funnelevent_name_created_idx"),
+        ]
+
+    def __str__(self) -> str:
+        """Return a readable label for this funnel event."""
+        return f"{self.event_name} ({self.created_at:%Y-%m-%d})"

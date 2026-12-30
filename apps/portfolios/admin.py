@@ -4,7 +4,7 @@ from django.contrib import admin, messages
 from django.db.models import QuerySet
 from django.http import HttpRequest
 
-from apps.portfolios.models import Portfolio
+from apps.portfolios.models import FunnelEvent, Portfolio, ReferralClick
 
 
 def _extend_queryset(
@@ -81,3 +81,22 @@ class PortfolioAdmin(admin.ModelAdmin):
             f"Suspended {count} portfolio(s).",
             level=messages.WARNING,
         )
+
+
+@admin.register(ReferralClick)
+class ReferralClickAdmin(admin.ModelAdmin):
+    """Read-only view for viral footer referral click logs."""
+
+    list_display = ("slug", "path", "created_at")
+    search_fields = ("slug", "path")
+    readonly_fields = ("slug", "path", "created_at")
+
+
+@admin.register(FunnelEvent)
+class FunnelEventAdmin(admin.ModelAdmin):
+    """Read-only view for product funnel event tracking."""
+
+    list_display = ("event_name", "user", "portfolio", "created_at")
+    list_filter = ("event_name",)
+    search_fields = ("event_name", "portfolio__slug", "user__username")
+    readonly_fields = ("event_name", "user", "portfolio", "metadata_json", "created_at")

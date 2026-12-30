@@ -124,6 +124,8 @@ def fulfill_payment_order(
     amount_paise: int,
 ) -> tuple[PaymentOrder, bool]:
     """Idempotently mark an order paid and activate its portfolio under row locks."""
+    from apps.portfolios.analytics import record_event
+
     with transaction.atomic():
         try:
             order = PaymentOrder.objects.select_for_update().get(razorpay_order_id=razorpay_order_id)
@@ -141,4 +143,6 @@ def fulfill_payment_order(
         order.paid_at = timezone.now()
         order.save(update_fields=["is_paid", "razorpay_payment_id", "paid_at"])
         portfolio.activate(order.duration_days)
+        meta = {"duration_days": order.duration_days, "amount_paise": order.amount_paise}
+        record_event("payment_succeeded", user=order.user, portfolio=portfolio, metadata=meta)
         return order, True
