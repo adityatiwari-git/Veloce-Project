@@ -1,7 +1,9 @@
 """Models and slug rules for user portfolios."""
 
+from collections.abc import Collection
 from datetime import timedelta
 import re
+from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -33,15 +35,23 @@ RESERVED_SLUGS: frozenset[str] = frozenset(
 SLUG_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$")
 
 
+def normalize_slug(value: str) -> str:
+    """Strip surrounding whitespace and lowercase a candidate slug."""
+    return value.strip().lower()
+
+
 def validate_portfolio_slug(value: str) -> None:
     """Validate that a subdomain slug is safe, formatted, and unreserved."""
-    if not isinstance(value, str) or not SLUG_PATTERN.match(value):
+    if not isinstance(value, str):
+        raise ValidationError("Slug must be a string.")
+    normalized = normalize_slug(value)
+    if not SLUG_PATTERN.match(normalized):
         raise ValidationError(
             "Slug must be 3-30 lowercase letters, digits, or hyphens, "
             "and cannot start or end with a hyphen."
         )
-    if value in RESERVED_SLUGS:
-        raise ValidationError(f"'{value}' is a reserved subdomain.")
+    if normalized in RESERVED_SLUGS:
+        raise ValidationError(f"'{normalized}' is a reserved subdomain.")
 
 
 class Portfolio(models.Model):
@@ -89,10 +99,28 @@ class Portfolio(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["status", "expires_at"],
+                name="portfolio_status_expires_idx",
+            ),
+        ]
 
     def __str__(self) -> str:
         """Return a readable identifier for this portfolio."""
         return f"{self.slug} ({self.status})"
+
+    def clean_fields(self, exclude: Collection[str] | None = None) -> None:
+        """Normalize slug casing before field-level validation runs."""
+        if isinstance(self.slug, str):
+            self.slug = normalize_slug(self.slug)
+        super().clean_fields(exclude=exclude)
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Persist portfolio with a normalized lowercase slug."""
+        if isinstance(self.slug, str):
+            self.slug = normalize_slug(self.slug)
+        super().save(*args, **kwargs)
 
     @property
     def is_live(self) -> bool:
