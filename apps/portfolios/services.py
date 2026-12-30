@@ -64,11 +64,75 @@ def sanitize_projects(raw_projects: Any) -> list[dict[str, Any]]:
     return safe_projects
 
 
+def sanitize_publications(raw_pubs: Any) -> list[dict[str, Any]]:
+    """Copy publication entries while keeping only https publication URLs."""
+    if not isinstance(raw_pubs, list):
+        return []
+    safe_pubs: list[dict[str, Any]] = []
+    for item in raw_pubs:
+        if not isinstance(item, dict):
+            continue
+        pub = dict(item)
+        pub["url"] = filter_https_url(item.get("url"))
+        safe_pubs.append(pub)
+    return safe_pubs
+
+
 def sanitize_site_data(raw_site: Any) -> dict[str, Any]:
     """Return a copy of site_json with unsafe external URLs removed."""
     if not isinstance(raw_site, dict):
         return {}
     site = dict(raw_site)
+    site["orcid_url"] = filter_https_url(raw_site.get("orcid_url"))
     site["links"] = sanitize_links(raw_site.get("links"))
     site["projects"] = sanitize_projects(raw_site.get("projects"))
+    site["publications"] = sanitize_publications(raw_site.get("publications"))
     return site
+
+
+class GenerationLimitError(Exception):
+    """Raised when a portfolio has exhausted its free AI generation cap."""
+
+
+def _assert_generation_available(portfolio_id: int) -> None:
+    """Verify under a row lock that the portfolio still has free generations left."""
+    from django.conf import settings
+    from django.db import transaction
+
+    from apps.portfolios.models import Portfolio
+
+    with transaction.atomic():
+        locked = Portfolio.objects.select_for_update().get(pk=portfolio_id)
+        if locked.generation_count >= settings.MAX_FREE_GENERATIONS:
+            raise GenerationLimitError(
+                f"Free generation limit ({settings.MAX_FREE_GENERATIONS}) reached. Edit text inline instead."
+            )
+
+
+def generate_and_save_portfolio_config(
+    portfolio_id: int,
+    pdf_bytes: bytes,
+    vibe_prompt: str,
+) -> Any:
+    """Run Gemini outside the lock and atomically increment generation_count on success."""
+    from django.conf import settings
+    from django.db import transaction
+
+    from apps.portfolios.ai_service import extract_resume_to_config
+    from apps.portfolios.models import Portfolio
+    from apps.portfolios.validators import sanitize_vibe_prompt
+
+    cleaned_vibe = sanitize_vibe_prompt(vibe_prompt)
+    _assert_generation_available(portfolio_id)
+    config = extract_resume_to_config(pdf_bytes, cleaned_vibe)
+    with transaction.atomic():
+        locked = Portfolio.objects.select_for_update().get(pk=portfolio_id)
+        if locked.generation_count >= settings.MAX_FREE_GENERATIONS:
+            raise GenerationLimitError(
+                f"Free generation limit ({settings.MAX_FREE_GENERATIONS}) reached. Edit text inline instead."
+            )
+        locked.site_json = config.model_dump()
+        locked.vibe_prompt = cleaned_vibe
+        locked.generation_count += 1
+        locked.save(update_fields=["site_json", "vibe_prompt", "generation_count", "updated_at"])
+        return locked
