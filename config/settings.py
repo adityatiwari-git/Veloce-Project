@@ -28,13 +28,20 @@ def _get_int(name: str, default: int) -> int:
 
 
 def _build_allowed_hosts(base_domain: str) -> list[str]:
-    """Build ALLOWED_HOSTS from env values and BASE_DOMAIN."""
+    """Build ALLOWED_HOSTS from env values, BASE_DOMAIN, and local hosts."""
     raw = os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
     hosts = [item.strip() for item in raw.split(",") if item.strip()]
-    for domain_host in (base_domain, f".{base_domain}"):
-        if domain_host not in hosts:
-            hosts.append(domain_host)
+    for required_host in (base_domain, f".{base_domain}", "127.0.0.1", "localhost"):
+        if required_host not in hosts:
+            hosts.append(required_host)
     return hosts
+
+
+def _build_main_site_url(base_domain: str, debug: bool) -> str:
+    """Return the main platform base URL using scheme and port for the active mode."""
+    if debug:
+        return f"http://{base_domain}:8000"
+    return f"https://{base_domain}"
 
 
 def _build_csrf_origins(base_domain: str, debug: bool) -> list[str]:
@@ -80,6 +87,7 @@ BASE_DOMAIN: str = os.getenv("BASE_DOMAIN", "lvh.me").strip().lower()
 
 SECRET_KEY: str = os.getenv("DJANGO_SECRET_KEY", "dev-insecure-change-me")
 DEBUG: bool = _get_bool("DJANGO_DEBUG", default=False)
+MAIN_SITE_URL: str = _build_main_site_url(BASE_DOMAIN, DEBUG)
 ALLOWED_HOSTS: list[str] = _build_allowed_hosts(BASE_DOMAIN)
 CSRF_TRUSTED_ORIGINS: list[str] = _build_csrf_origins(BASE_DOMAIN, DEBUG)
 
@@ -110,6 +118,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "apps.portfolios.middleware.SubdomainRoutingMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",

@@ -1,3 +1,9 @@
-"""URL configuration placeholder for public portfolio subdomains."""
+"""URL configuration for public portfolio subdomains."""
 
-urlpatterns: list = []
+from django.urls import path
+
+from apps.portfolios.views import public_portfolio_view
+
+urlpatterns = [
+    path("", public_portfolio_view, name="public_portfolio"),
+]
