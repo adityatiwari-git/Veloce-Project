@@ -1,9 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Analytics — {{ site_name }}{% endblock %}
 {% block content %}
-<section class="container" style="padding:2.5rem 1rem;">
-  <h1 style="margin:0 0 0.3rem;font-size:1.75rem;">Operations analytics</h1>
-  <p style="margin:0 0 1.5rem;color:var(--muted);">Staff-only funnel counts, AI health, revenue, and top referring subdomains.</p>
+<section class="container" style="padding-block:2.5rem 3.5rem;">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1.5rem;">
+    <div>
+      <h1 style="margin:0 0 0.25rem;font-size:1.75rem;">Operations analytics</h1>
+      <p style="margin:0;color:var(--muted);">Staff-only funnel counts, AI health, revenue, and top referring subdomains.</p>
+    </div>
+    <a href="/admin/" class="btn btn-secondary btn-sm">Django admin</a>
+  </div>
 
   <div class="grid grid-3" style="margin-bottom:1.5rem;">
     <div class="card">
@@ -12,7 +17,7 @@
     </div>
     <div class="card">
       <span class="field-hint">AI failure rate</span>
-      <p class="price-figure" style="margin:0.2rem 0 0;">{{ ai_failure_rate }}%</p>
+      <p class="price-figure" style="margin:0.2rem 0 0;">{% if ai_total %}{{ ai_failure_rate }}%{% else %}&mdash;{% endif %}</p>
     </div>
     <div class="card">
       <span class="field-hint">Portfolio states</span>
@@ -26,33 +31,37 @@
   </div>
 
   <div class="grid grid-2">
-    <div class="card table-wrap">
+    <div class="card">
       <h2 style="margin:0 0 0.75rem;font-size:1.05rem;">Funnel events</h2>
       {% if funnel %}
-        <table class="clean-table">
-          <thead><tr><th>Event</th><th>Count</th></tr></thead>
-          <tbody>
-            {% for name, count in funnel %}
-              <tr><td><code>{{ name }}</code></td><td>{{ count }}</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
+        <div class="table-wrap" tabindex="0" aria-label="Funnel events table">
+          <table class="clean-table">
+            <thead><tr><th scope="col">Event</th><th scope="col">Count</th></tr></thead>
+            <tbody>
+              {% for name, count in funnel %}
+                <tr><td><code>{{ name }}</code></td><td>{{ count }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
       {% else %}
         <p class="field-hint">No funnel events recorded yet.</p>
       {% endif %}
     </div>
 
-    <div class="card table-wrap">
+    <div class="card">
       <h2 style="margin:0 0 0.75rem;font-size:1.05rem;">Top referring slugs</h2>
       {% if top_refs %}
-        <table class="clean-table">
-          <thead><tr><th>Slug</th><th>Clicks</th></tr></thead>
-          <tbody>
-            {% for row in top_refs %}
-              <tr><td>{{ row.slug }}</td><td>{{ row.clicks }}</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
+        <div class="table-wrap" tabindex="0" aria-label="Top referring slugs table">
+          <table class="clean-table">
+            <thead><tr><th scope="col">Slug</th><th scope="col">Clicks</th></tr></thead>
+            <tbody>
+              {% for row in top_refs %}
+                <tr><td>{{ row.slug }}</td><td>{{ row.clicks }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
       {% else %}
         <p class="field-hint">No referral clicks recorded yet.</p>
       {% endif %}

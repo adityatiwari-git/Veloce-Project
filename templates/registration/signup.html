@@ -1,42 +1,52 @@
 {% extends "base.html" %}
 {% block title %}Create account — {{ site_name }}{% endblock %}
 {% block content %}
-<section class="container container-narrow" style="padding:3rem 1rem;">
-  <div class="card" style="max-width:440px;margin:0 auto;">
-    <h1 style="margin:0 0 0.35rem;font-size:1.5rem;">Create account</h1>
-    <p style="margin:0 0 1.4rem;color:var(--muted);font-size:0.94rem;">Build and preview before paying anything.</p>
+<section class="container auth-shell">
+  <div class="card card-raised" style="padding:2rem;">
+    <h1 style="margin:0 0 0.3rem;font-family:var(--font-serif);font-weight:400;font-size:2.1rem;">Create your account</h1>
+    <p style="margin:0 0 1.5rem;color:var(--muted);font-size:0.95rem;">Build, customize colors and fonts, and preview free before paying.</p>
     <form method="post" action="/auth/signup/">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ next }}">
       {% if form.non_field_errors %}
-        <div class="alert alert-error">{{ form.non_field_errors }}</div>
+        <div class="alert alert-error" role="alert">{{ form.non_field_errors }}</div>
       {% endif %}
       <div class="field">
         <label for="id_username">Username</label>
-        <input id="id_username" name="username" type="text" required autocomplete="username" value="{{ form.username.value|default:'' }}">
-        {% if form.username.errors %}<p class="field-error">{{ form.username.errors|join:" " }}</p>{% endif %}
+        <input id="id_username" name="username" type="text" required maxlength="150" autocomplete="username" value="{{ form.username.value|default:'' }}" {% if form.username.errors %}aria-invalid="true" aria-describedby="username-error"{% endif %}>
+        {% if form.username.errors %}<p id="username-error" class="field-error" role="alert">{{ form.username.errors|join:" " }}</p>{% endif %}
       </div>
       <div class="field">
         <label for="id_password1">Password</label>
         <div class="password-wrap">
-          <input id="id_password1" name="password1" type="password" required autocomplete="new-password">
-          <button type="button" class="password-toggle" data-password-toggle="id_password1">Show</button>
+          <input id="id_password1" name="password1" type="password" required minlength="8" autocomplete="new-password" aria-describedby="pw-hint{% if form.password1.errors %} pw1-error{% endif %}" {% if form.password1.errors %}aria-invalid="true"{% endif %}>
+          <button type="button" class="password-toggle" data-password-toggle="id_password1" aria-controls="id_password1" aria-pressed="false" aria-label="Show password">Show</button>
         </div>
-        {% if form.password1.errors %}<p class="field-error">{{ form.password1.errors|join:" " }}</p>{% endif %}
+        <p id="pw-hint" class="field-hint">Use at least 8 characters and avoid common passwords.</p>
+        {% if form.password1.errors %}<p id="pw1-error" class="field-error" role="alert">{{ form.password1.errors|join:" " }}</p>{% endif %}
       </div>
       <div class="field">
         <label for="id_password2">Confirm password</label>
         <div class="password-wrap">
-          <input id="id_password2" name="password2" type="password" required autocomplete="new-password">
-          <button type="button" class="password-toggle" data-password-toggle="id_password2">Show</button>
+          <input id="id_password2" name="password2" type="password" required minlength="8" autocomplete="new-password" {% if form.password2.errors %}aria-invalid="true" aria-describedby="pw2-error"{% endif %}>
+          <button type="button" class="password-toggle" data-password-toggle="id_password2" aria-controls="id_password2" aria-pressed="false" aria-label="Show confirm password">Show</button>
         </div>
-        {% if form.password2.errors %}<p class="field-error">{{ form.password2.errors|join:" " }}</p>{% endif %}
+        {% if form.password2.errors %}<p id="pw2-error" class="field-error" role="alert">{{ form.password2.errors|join:" " }}</p>{% endif %}
       </div>
-      <button type="submit" class="btn btn-primary" style="width:100%;">Create account</button>
+      <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Create account</button>
     </form>
-    <p class="field-hint" style="margin-top:1.1rem;text-align:center;">
-      Already have an account? <a href="/auth/login/">Log in</a>
+    <p class="field-hint" style="margin-top:1.25rem;text-align:center;">
+      Already have an account? <a href="/auth/login/{% if next %}?next={{ next|urlencode }}{% endif %}">Log in</a>
     </p>
   </div>
+  <aside class="auth-side" aria-hidden="true">
+    <h2>Live in three quick steps.</h2>
+    <p>Upload a PDF resume or type your highlights, pick a look that fits your field, and publish with one-time UPI checkout.</p>
+    <ul class="check-list" style="color:#e2e8f0;margin:0;">
+      <li><span style="color:#34d399;">&#10003;</span><span>{{ plan_trial_days }}-day free trial on your own subdomain</span></li>
+      <li><span style="color:#34d399;">&#10003;</span><span>{% if show_intro_30d %}First 30d &#8377;{{ plan_30d_intro_display }} (reg. &#8377;{{ plan_30d_display }}){% else %}30d &#8377;{{ plan_30d_display }}{% endif %} &middot; 60d &#8377;{{ plan_60d_display }} &middot; 120d &#8377;{{ plan_120d_display }}</span></li>
+      <li><span style="color:#34d399;">&#10003;</span><span>No recurring auto-debit surprises</span></li>
+    </ul>
+  </aside>
 </section>
 {% endblock %}

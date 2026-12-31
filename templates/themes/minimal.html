@@ -1,45 +1,59 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-accent="{{ site.design.accent|default:'cobalt' }}" data-surface="{{ site.design.surface|default:'paper' }}" data-font="{{ site.design.font_pair|default:'modern' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% if site.name %}{{ site.name }}{% else %}{{ portfolio.slug }}{% endif %}{% if site.headline %} — {{ site.headline }}{% endif %}</title>
+  {% include "themes/_theme_design_head.html" %}
   <style>
-    :root { --bg: #fafafa; --surface: #ffffff; --text: #111827; --muted: #4b5563; --border: #e5e7eb; --accent: #1e3a5f; }
-    *, *::before, *::after { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--text); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.65; -webkit-font-smoothing: antialiased; padding-bottom: env(safe-area-inset-bottom); }
-    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .page { max-width: 720px; margin: 0 auto; padding: 3rem 1.25rem 2.5rem; }
-    header { padding-bottom: 2rem; border-bottom: 1px solid var(--border); }
-    h1 { margin: 0; font-size: clamp(1.75rem, 5vw, 2.25rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
-    .headline { margin: 0.5rem 0 0; color: var(--muted); font-size: 1.05rem; }
-    .meta { margin: 0.9rem 0 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; color: var(--muted); font-size: 0.92rem; }
-    .bio { margin: 1.25rem 0 0; color: var(--text); max-width: 62ch; }
-    .links { margin: 1.25rem 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.6rem 1.1rem; }
-    .links a, .project-link { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; font-size: 0.95rem; transition: opacity 180ms cubic-bezier(0.22,1,0.36,1); }
-    .links a:hover, .project-link:hover { opacity: 0.78; }
-    section { padding: 2rem 0; border-bottom: 1px solid var(--border); }
-    h2 { margin: 0 0 1.25rem; font-size: 0.82rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    body { font-size: 16px; line-height: 1.65; }
+    .page { max-width: 760px; margin: 0 auto; padding: 3rem 1.25rem 2.5rem; }
+    header { padding-bottom: 2.1rem; border-bottom: 2px solid var(--accent); }
+    .header-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+    .header-row > div { min-width: 0; }
+    .initials {
+      width: 52px; height: 52px; border-radius: 14px; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 1.15rem;
+      letter-spacing: -0.02em;
+    }
+    h1 { margin: 0; font-family: var(--font-heading); font-size: clamp(2rem, 5vw, 2.75rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; }
+    .headline { margin: 0.45rem 0 0; color: var(--muted); font-size: 1.08rem; font-weight: 500; }
+    .meta { margin: 0.9rem 0 0; display: flex; flex-wrap: wrap; gap: 0.45rem 1.2rem; color: var(--muted); font-size: 0.88rem; font-family: var(--font-mono); }
+    .bio { margin: 1.35rem 0 0; max-width: 62ch; font-size: 1rem; }
+    .links { margin: 1.25rem 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .links a {
+      display: inline-flex; align-items: center; min-height: 36px; padding: 0.36rem 0.85rem; border-radius: 8px;
+      background: var(--accent-soft); color: var(--accent); font-size: 0.88rem; font-weight: 600;
+      text-decoration: none; transition: transform 180ms var(--ease), opacity 180ms var(--ease);
+    }
+    .links a:hover { transform: translateY(-1px); opacity: 0.9; }
+    section { padding: 2.1rem 0; border-bottom: 1px solid var(--border); }
+    h2 { margin: 0 0 1.2rem; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); }
     .item { margin-bottom: 1.5rem; }
     .item:last-child { margin-bottom: 0; }
     .item-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.25rem 1rem; }
-    .item-title { margin: 0; font-size: 1.02rem; font-weight: 600; }
-    .item-period { color: var(--muted); font-size: 0.88rem; }
-    .item-sub { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.94rem; }
-    .item-body { margin: 0.5rem 0 0; color: var(--text); font-size: 0.96rem; }
+    .item-title { margin: 0; font-size: 1.06rem; font-weight: 700; font-family: var(--font-heading); min-width: 0; }
+    .item-period { color: var(--muted); font-size: 0.84rem; font-family: var(--font-mono); }
+    .item-sub { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.94rem; font-weight: 500; }
+    .item-body { margin: 0.45rem 0 0; font-size: 0.96rem; }
+    .project-link { color: var(--accent); font-weight: 600; font-size: 0.88rem; text-decoration: none; white-space: nowrap; }
+    .project-link:hover { text-decoration: underline; }
     .skills { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem; }
-    .skills li { padding: 0.3rem 0.7rem; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; font-size: 0.9rem; color: var(--text); }
-    .viral-footer { padding-top: 2rem; text-align: center; }
-    .viral-footer-link { font-size: 0.85rem; color: var(--muted); text-decoration: none; }
-    .viral-footer-link:hover { color: var(--accent); text-decoration: underline; }
+    .skills li { padding: 0.32rem 0.75rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font-size: 0.88rem; font-weight: 500; }
     @media (min-width: 640px) { .page { padding: 4.5rem 1.5rem 3rem; } }
   </style>
 </head>
 <body>
   <main class="page">
     <header>
-      <h1>{% if site.name %}{{ site.name }}{% else %}{{ portfolio.slug }}{% endif %}</h1>
-      {% if site.headline %}<p class="headline">{{ site.headline }}</p>{% endif %}
+      <div class="header-row">
+        <div>
+          <h1>{% if site.name %}{{ site.name }}{% else %}{{ portfolio.slug }}{% endif %}</h1>
+          {% if site.headline %}<p class="headline">{{ site.headline }}</p>{% endif %}
+        </div>
+        <span class="initials" aria-hidden="true">{{ site.initial|default:portfolio.slug|slice:":1"|upper }}</span>
+      </div>
       {% if site.location or site.email %}
         <div class="meta">
           {% if site.location %}<span>{{ site.location }}</span>{% endif %}
@@ -50,7 +64,7 @@
       {% if site.links %}
         <ul class="links">
           {% for link in site.links %}
-            <li><a href="{{ link.url }}" rel="noopener noreferrer" target="_blank">{{ link.label }}</a></li>
+            {% if link.url %}<li><a href="{{ link.url }}" rel="noopener noreferrer" target="_blank">{{ link.label|default:link.url }}</a></li>{% endif %}
           {% endfor %}
         </ul>
       {% endif %}
@@ -61,10 +75,10 @@
         {% for item in site.experience %}
           <article class="item">
             <div class="item-head">
-              <h3 class="item-title">{{ item.role }}</h3>
+              <h3 class="item-title">{{ item.role|default:item.company }}</h3>
               {% if item.period %}<span class="item-period">{{ item.period }}</span>{% endif %}
             </div>
-            {% if item.company %}<p class="item-sub">{{ item.company }}</p>{% endif %}
+            {% if item.role and item.company %}<p class="item-sub">{{ item.company }}</p>{% endif %}
             {% if item.summary %}<p class="item-body">{{ item.summary }}</p>{% endif %}
           </article>
         {% endfor %}
@@ -76,8 +90,8 @@
         {% for project in site.projects %}
           <article class="item">
             <div class="item-head">
-              <h3 class="item-title">{% if project.title %}{{ project.title }}{% else %}{{ project.name }}{% endif %}</h3>
-              {% if project.url %}<a class="project-link" href="{{ project.url }}" rel="noopener noreferrer" target="_blank">View</a>{% endif %}
+              <h3 class="item-title">{{ project.title|default:"Project" }}</h3>
+              {% if project.url %}<a class="project-link" href="{{ project.url }}" rel="noopener noreferrer" target="_blank">View project &rarr;</a>{% endif %}
             </div>
             {% if project.description %}<p class="item-body">{{ project.description }}</p>{% endif %}
           </article>
@@ -95,15 +109,11 @@
         <h2 id="education-heading">Education</h2>
         {% for item in site.education %}
           <article class="item">
-            {% if item.degree or item.institution %}
-              <div class="item-head">
-                <h3 class="item-title">{{ item.degree }}</h3>
-                {% if item.period %}<span class="item-period">{{ item.period }}</span>{% endif %}
-              </div>
-              {% if item.institution %}<p class="item-sub">{{ item.institution }}</p>{% endif %}
-            {% else %}
-              <p class="item-body">{{ item }}</p>
-            {% endif %}
+            <div class="item-head">
+              <h3 class="item-title">{{ item.degree|default:item.institution }}</h3>
+              {% if item.period %}<span class="item-period">{{ item.period }}</span>{% endif %}
+            </div>
+            {% if item.degree and item.institution %}<p class="item-sub">{{ item.institution }}</p>{% endif %}
           </article>
         {% endfor %}
       </section>

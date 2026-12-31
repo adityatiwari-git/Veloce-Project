@@ -4,7 +4,7 @@
 
 - **AI outputs structured JSON only:** Gemini parses PDFs in memory into a validated Pydantic v2 `SiteConfig` object (never raw HTML, CSS, or JavaScript).
 - **Four mobile-first themes:** `Minimal`, `Bento`, `Editorial`, and `Researcher`. Every live portfolio keeps a subtle non-removable `Built with Veloce` footer (`?ref=<slug>`).
-- **One-time UPI plans:** 30-day (`PLAN_30D_PAISE=900`) and 90-day (`PLAN_90D_PAISE=1900`) windows via Razorpay with signed, idempotent webhooks.
+- **Login-gated free trial + intro offer + UPI plans:** 3-day free trial (`PLAN_TRIAL_DAYS=3`, 1 portfolio per account), **first-time 30-day intro offer (`₹9`, reg. `₹49`)**, plus one-time 30-day (`₹49`), 60-day (`₹89`), and 120-day (`₹149`) Razorpay UPI passes.
 
 ## Windows PowerShell Setup
 
@@ -50,30 +50,38 @@ Copy-Item .env.example .env
 | `/auth/signup/`, `/auth/login/`, `/auth/logout/` | Session auth (POST-only logout) |
 | `/create/`, `/api/check-slug/` | PDF upload or manual builder + slug check API |
 | `/dashboard/`, `/portfolio/<id>/delete/` | Owner dashboard + protected delete |
-| `/preview/<id>/`, `/render/`, `/theme/`, `/edit/`, `/regenerate/` | Owner-only preview, theme switch, inline JSON editor, PDF regen |
+| `/preview/<id>/`, `/render/`, `/theme/`, `/design/`, `/edit/`, `/regenerate/` | Owner-only studio preview, theme/design switch, visual/JSON editor, PDF regen |
 | `/billing/checkout/<id>/`, `/verify/`, `/webhook/`, `/history/` | Razorpay UPI checkout, signed webhook, receipts |
 | `/billing/dev-complete/<id>/` | Local-only test payment (404 when `DEBUG=False` or keys set) |
 | `/ops/analytics/` | Staff-only funnel, AI error rate, revenue, top referrals |
-| `/privacy/`, `/terms/`, `/offline/`, `/health/` | Legal, PWA offline fallback, uptime check |
-| `<slug>.<BASE_DOMAIN>/` | Public portfolio (or 404/410/403 status gate) |
+| `/privacy/`, `/terms/`, `/offline/`, `/sw.js`, `/health/` | Legal, standalone offline page, root service worker, DB-probing uptime check |
+| `<slug>.<BASE_DOMAIN>/` | Public portfolio (or 404/410/403 status gate + `robots.txt`) |
 
 ## Environment Variables (`.env`)
 
 | Variable | Default | Notes |
 |---|---|---|
-| `DJANGO_SECRET_KEY` | placeholder | Required random secret in production |
+| `DJANGO_SECRET_KEY` | placeholder | Required 32+ char random secret in production |
 | `DJANGO_DEBUG` | `True` | Set `False` in production |
-| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Add prod domain |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Add prod domain (no `*` in prod) |
+| `TRUSTED_PROXY_COUNT` | `0` (`1` prod) | Right-side `X-Forwarded-For` proxy hops for rate limits |
 | `SITE_NAME` | `Veloce` | Brand string used across templates |
-| `BASE_DOMAIN` | `lvh.me` | `veloce.in` in production |
-| `DATABASE_URL` | empty | Leave blank for SQLite; Supabase Postgres URI in prod |
-| `PLAN_30D_PAISE` | `900` | 30-day price in paise (₹9) |
-| `PLAN_90D_PAISE` | `1900` | 90-day price in paise (₹19) |
+| `BASE_DOMAIN` | `lvh.me` | Local routing domain; set to your real domain in production |
+| `DISPLAY_DOMAIN` | `veloce.in` (dev) | Public domain shown in UI copy (update when you buy your domain) |
+| `DATABASE_URL` | empty | Required Postgres URI in prod; blank uses SQLite locally |
+| `REDIS_URL` | empty | Optional Redis URL for multi-worker rate limiting |
+| `PLAN_TRIAL_DAYS` | `3` | Free trial length in days (1 per account) |
+| `PLAN_30D_INTRO_PAISE` | `900` | First-time buyer 30-day intro price in paise (₹9, once per account) |
+| `PLAN_30D_PAISE` | `4900` | Regular Starter 30-day price in paise (₹49) |
+| `PLAN_60D_PAISE` | `8900` | Growth 60-day price in paise (₹89) |
+| `PLAN_120D_PAISE` | `14900` | Season Pass 120-day price in paise (₹149) |
 | `MAX_FREE_GENERATIONS` | `2` | Free AI generations per portfolio |
 | `GEMINI_API_KEY` | empty | Optional locally when using Manual Entry |
 | `GEMINI_MODEL` | `gemini-2.5-flash-lite` | Configurable Gemini model ID |
-| `RAZORPAY_KEY_ID` | empty | Leave empty locally for dev test payment fallback |
+| `GEMINI_TIMEOUT_SECONDS` | `30` | HTTP timeout for Gemini requests |
+| `RAZORPAY_KEY_ID` | empty | Leave all 3 empty locally for dev test payment fallback |
 | `RAZORPAY_KEY_SECRET` | empty | Checkout HMAC secret |
 | `RAZORPAY_WEBHOOK_SECRET` | empty | Raw webhook HMAC secret |
+| `ALLOW_LOCAL_DEV_PAYMENTS` | `True` (dev only) | Ignored when `DEBUG=False` or Razorpay keys are set |
 
 See [DEPLOY.md](DEPLOY.md) for production hosting and [ANDROID_WEBVIEW.md](ANDROID_WEBVIEW.md) for the Android 16 (API 36) shell guide.

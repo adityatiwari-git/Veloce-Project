@@ -1,15 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Privacy Policy — {{ site_name }}{% endblock %}
 {% block content %}
-<section class="container container-narrow" style="padding:3rem 1rem;">
+<section class="container container-narrow" style="padding-block:3rem 3.5rem;">
   <h1 style="margin:0 0 1rem;">Privacy Policy</h1>
   <div class="card">
-    <h2 style="font-size:1.05rem;margin-top:0;">PDF handling</h2>
-    <p style="color:var(--muted);">Uploaded resume PDFs are read strictly in memory to extract structured text fields and are never stored on disk after extraction finishes.</p>
+    <h2 style="font-size:1.05rem;margin-top:0;">PDF handling and AI parsing</h2>
+    <p style="color:var(--muted);">Uploaded resume PDFs (up to 5 MB) are buffered in memory, sent over HTTPS to Google Gemini solely to extract structured JSON portfolio fields, and discarded immediately after extraction. {{ site_name }} does not save PDF files to disk or database storage.</p>
+    <h2 style="font-size:1.05rem;">Payments and billing records</h2>
+    <p style="color:var(--muted);">One-time UPI payments are processed by Razorpay. We store order IDs, payment IDs, duration, and paise amounts for receipts and accounting. Portfolios linked to billing orders are protected from automatic deletion.</p>
     <h2 style="font-size:1.05rem;">Retention and expiry</h2>
-    <p style="color:var(--muted);">When a portfolio expires, it switches to a paused screen that hides your resume details. Portfolio data is kept for a 60-day grace period so you can renew before cleanup. Payment receipts are retained separately for accounting.</p>
-    <h2 style="font-size:1.05rem;">Analytics and referrals</h2>
-    <p style="color:var(--muted);margin-bottom:0;">Referral clicks from footer links log only the slug and path—no raw IP addresses are stored. Rate-limit keys use a short-lived SHA-256 hash in cache memory.</p>
+    <p style="color:var(--muted);">When a portfolio expires, public visitors see a paused screen without your resume details. Draft and expired data stays saved for a 60-day grace period so you can renew before cleanup.</p>
+    <h2 style="font-size:1.05rem;">Analytics, cookies, and rate limiting</h2>
+    <p style="color:var(--muted);margin-bottom:0;">Essential session and CSRF cookies keep your account secure. We record lightweight product funnel events and footer referral clicks (slug and path only — no raw IP addresses). Rate-limit counters use a short-lived keyed hash in cache memory.</p>
   </div>
 </section>
 {% endblock %}

@@ -8,7 +8,8 @@ Checklist and integration notes for wrapping Veloce as an Android 16 (API 36) `.
 - **Start URL:** `https://<BASE_DOMAIN>/` (e.g., `https://veloce.in/`).
 - Enable JavaScript and DOM storage (required for Razorpay Checkout, preview editor, and tab state).
 - Disable file access from URLs (`allowFileAccessFromFileURLs = false`, `allowUniversalAccessFromFileURLs = false`).
-- Keep third-party cookies disabled unless explicitly required for payment verification.
+- Keep `mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW` so all pages and assets stay strictly HTTPS.
+- Keep third-party cookies disabled unless explicitly required for payment verification, and ensure `CookieManager.getInstance().flush()` runs after login.
 
 ## 2. External UPI & Payment Intent Handling
 

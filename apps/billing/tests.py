@@ -183,3 +183,65 @@ class BillingWorkflowTests(TestCase):
         self.client.force_login(self.user)
         res = self.client.post(f"/billing/dev-complete/{self.portfolio.pk}/", {"duration_days": 30})
         self.assertEqual(res.status_code, 404)
+
+    def test_non_ascii_signature_and_bad_currency_handled_safely(self) -> None:
+        """Reject non-ASCII signatures without 500 and ignore non-INR webhooks."""
+        from apps.billing.models import format_paise_inr
+
+        body = json.dumps({"event": "payment.captured", "payload": {"payment": {"entity": {"id": "p", "order_id": "order_live_1", "amount": 900, "currency": "USD", "status": "captured"}}}}).encode("utf-8")
+        non_ascii = self.client.post("/billing/webhook/", body, content_type="application/json", HTTP_X_RAZORPAY_SIGNATURE="ééé")
+        self.assertEqual(non_ascii.status_code, 400)
+        sig = self._sign_webhook(body)
+        ignored = self.client.post("/billing/webhook/", body, content_type="application/json", HTTP_X_RAZORPAY_SIGNATURE=sig)
+        self.assertEqual(ignored.status_code, 200)
+        self.assertTrue(ignored.json().get("ignored"))
+        self.assertEqual(format_paise_inr(950), "9.50")
+        self.assertEqual(format_paise_inr(900), "9")
+
+    @override_settings(PLAN_TRIAL_DAYS=3, PLAN_30D_PAISE=4900, PLAN_60D_PAISE=8900, PLAN_120D_PAISE=14900)
+    def test_free_trial_once_per_account_and_plan_options(self) -> None:
+        """Allow a single 3-day free trial per account even if the portfolio is deleted."""
+        from apps.billing.models import FreeTrialClaim
+        from apps.billing.services import get_plan_options
+
+        plans = get_plan_options()
+        self.assertEqual([(p["duration_days"], p["display_inr"]) for p in plans], [(30, "49"), (60, "89"), (120, "149")])
+        self.assertEqual(plans[1]["savings_inr"], "9")
+        self.assertEqual(plans[2]["savings_inr"], "47")
+        self.client.force_login(self.user)
+        first = self.client.post(f"/billing/trial/{self.portfolio.pk}/")
+        self.assertEqual(first.status_code, 302)
+        self.portfolio.refresh_from_db()
+        self.assertTrue(self.portfolio.is_live)
+        self.assertTrue(FreeTrialClaim.objects.filter(user=self.user).exists())
+        second_site = Portfolio.objects.create(owner=self.user, slug="second-try")
+        self.client.post(f"/billing/trial/{second_site.pk}/")
+        second_site.refresh_from_db()
+        self.assertFalse(second_site.is_live)
+
+    @override_settings(PLAN_30D_INTRO_PAISE=900, PLAN_30D_PAISE=4900, PLAN_60D_PAISE=8900, PLAN_120D_PAISE=14900)
+    def test_first_time_intro_30d_offer_switches_to_regular_after_payment(self) -> None:
+        """Charge ₹9 on the first 30d purchase and regular ₹49 on every order after."""
+        from apps.billing.services import get_plan_amount_paise, get_plan_options
+
+        first_plans = get_plan_options(self.user)
+        self.assertEqual((first_plans[0]["display_inr"], first_plans[0]["original_inr"]), ("9", "49"))
+        self.assertTrue(first_plans[0]["is_intro"])
+        self.assertEqual(get_plan_amount_paise(30, user=self.user), 900)
+        self.assertEqual(get_plan_amount_paise(60, user=self.user), 8900)
+        # Complete first payment
+        fulfill_payment_order("order_live_1", "pay_intro_1", 900)
+        later_plans = get_plan_options(self.user)
+        self.assertEqual((later_plans[0]["display_inr"], later_plans[0]["original_inr"]), ("49", ""))
+        self.assertFalse(later_plans[0]["is_intro"])
+        self.assertEqual(get_plan_amount_paise(30, user=self.user), 4900)
+
+    @override_settings(PLAN_30D_INTRO_PAISE=900, PLAN_30D_PAISE=4900)
+    def test_pending_intro_order_reused_or_blocked_across_portfolios(self) -> None:
+        """Prevent multi-tab duplicate pending ₹9 orders across different portfolios."""
+        from apps.billing.services import _check_pending_intro_order
+
+        self.assertEqual(_check_pending_intro_order(self.user, self.portfolio, 900), self.order)
+        other_site = Portfolio.objects.create(owner=self.user, slug="other-intro")
+        with self.assertRaises(PaymentError):
+            _check_pending_intro_order(self.user, other_site, 900)

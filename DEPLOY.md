@@ -14,14 +14,20 @@ Set these on the server (never commit `.env`):
 | `SITE_NAME` | `Veloce` |
 | `BASE_DOMAIN` | `veloce.in` |
 | `DATABASE_URL` | `postgresql://USER:PASS@HOST:5432/postgres?sslmode=require` |
-| `PLAN_30D_PAISE` | `900` |
-| `PLAN_90D_PAISE` | `1900` |
+| `PLAN_TRIAL_DAYS` | `3` |
+| `PLAN_30D_INTRO_PAISE` | `900` (₹9 first-time 30d offer) |
+| `PLAN_30D_PAISE` | `4900` (₹49 regular) |
+| `PLAN_60D_PAISE` | `8900` (₹89) |
+| `PLAN_120D_PAISE` | `14900` (₹149) |
 | `MAX_FREE_GENERATIONS` | `2` |
 | `GEMINI_API_KEY` | Your Gemini API key |
 | `GEMINI_MODEL` | `gemini-2.5-flash-lite` |
 | `RAZORPAY_KEY_ID` | Live Razorpay Key ID (`rzp_live_...`) |
 | `RAZORPAY_KEY_SECRET` | Live Razorpay Key Secret |
 | `RAZORPAY_WEBHOOK_SECRET` | Webhook secret set in Razorpay Dashboard |
+| `TRUSTED_PROXY_COUNT` | `1` (or `2` behind Cloudflare + Nginx) |
+| `REDIS_URL` | `redis://127.0.0.1:6379/1` (recommended for multi-worker rate limits) |
+| `GEMINI_TIMEOUT_SECONDS` | `30` |
 | `DJANGO_SECURE_SSL_REDIRECT` | `True` (default when `DEBUG=False`) |
 
 ## 2. Supabase PostgreSQL

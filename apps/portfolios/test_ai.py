@@ -35,13 +35,27 @@ class SiteConfigSchemaTests(TestCase):
             "coursework": ["Algorithms", "algorithms", "Databases"],
         })
         self.assertEqual(cfg.name, "Ananya Rao")
-        self.assertEqual(cfg.headline, "alert(1)ML Engineer")
+        self.assertEqual(cfg.headline, "ML Engineer")
         self.assertEqual(cfg.orcid_url, "")
         self.assertEqual([l.url for l in cfg.links], ["https://github.com/ananya"])
         self.assertEqual((cfg.projects[0].title, cfg.projects[0].url), ("LegacyKey", ""))
         self.assertEqual(cfg.skills, ["Python", "Django"])
         self.assertEqual(cfg.education[0].degree, "B.Sc. Computer Science")
         self.assertEqual(cfg.coursework, ["Algorithms", "Databases"])
+
+    def test_blocks_nested_scripts_bidi_and_fake_orcid(self) -> None:
+        """Strip nested tags, BiDi override chars, and non-orcid.org ORCID URLs."""
+        cfg = SiteConfig.model_validate({
+            "name": "<scr<script>ipt>x</script> Riya\u202e",
+            "email": "not an email",
+            "orcid_url": "https://evil.example/0000-0000-0000-0001",
+            "links": [{"label": "Spoof", "url": "https://github.com@evil.example/x"}],
+        })
+        self.assertNotIn("script", cfg.name.lower())
+        self.assertNotIn("\u202e", cfg.name)
+        self.assertEqual(cfg.email, "")
+        self.assertEqual(cfg.orcid_url, "")
+        self.assertEqual(cfg.links, [])
 
     def test_length_caps_and_manual_builder(self) -> None:
         """Enforce field length caps and build manual configs without an API key."""

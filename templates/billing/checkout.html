@@ -1,43 +1,77 @@
 {% extends "base.html" %}
-{% block title %}Publish {{ portfolio.slug }} — {{ site_name }}{% endblock %}
+{% block title %}Plans &amp; Billing — {{ portfolio.slug }}.{{ display_domain }}{% endblock %}
 {% block content %}
-<section class="container container-narrow" style="padding:3rem 1rem;">
-  <h1 style="margin:0 0 0.35rem;font-size:1.75rem;">Publish {{ portfolio.slug }}.{{ base_domain }}</h1>
+<section class="container" style="max-width:960px;padding-block:3rem 3.5rem;">
+  <h1 class="code-wrap" style="margin:0 0 0.3rem;font-family:var(--font-serif);font-weight:400;font-size:2.3rem;">Publish {{ portfolio.slug }}.{{ display_domain }}</h1>
   <p style="margin:0 0 1.5rem;color:var(--muted);">One-time UPI payment. No auto-renewal or recurring debit.</p>
 
   {% if error %}
-    <div class="alert alert-error">{{ error }}</div>
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+    {% if portfolio.status == 'SUSPENDED' %}
+      <a href="/dashboard/" class="btn btn-secondary">Back to dashboard</a>
+    {% endif %}
+  {% endif %}
+
+  {% if trial_eligible and portfolio.status != 'SUSPENDED' %}
+    <div class="card card-raised" style="margin-bottom:1.5rem;border-color:var(--live-border);background:var(--live-bg);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;">
+      <div>
+        <span class="pill pill-live" style="margin-bottom:0.4rem;">Free Trial &middot; &#8377;0</span>
+        <h2 style="margin:0 0 0.25rem;font-size:1.15rem;">Try live hosting free for {{ plan_trial_days }} days</h2>
+        <p style="margin:0;color:var(--ink-2);font-size:0.92rem;">One free trial per account. No UPI or card needed — after {{ plan_trial_days }} days you can choose any paid plan below.</p>
+      </div>
+      <form method="post" action="/billing/trial/{{ portfolio.pk }}/" style="margin:0;">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-dark">Start {{ plan_trial_days }}-day free trial</button>
+      </form>
+    </div>
+  {% elif trial_used and not portfolio.is_live and portfolio.status != 'SUSPENDED' %}
+    <div class="alert alert-info" role="status">Your {{ plan_trial_days }}-day free trial has been used. Pick a plan below to keep <strong>{{ portfolio.slug }}.{{ display_domain }}</strong> live.</div>
   {% endif %}
 
   {% if plans %}
-    <div class="grid grid-2">
+    <div class="grid grid-3">
       {% for plan in plans %}
-        <div class="card card-hover" {% if plan.duration_days == 90 %}style="border-color:var(--accent);"{% endif %}>
-          <strong style="font-size:0.94rem;color:var(--muted);">{{ plan.label }}</strong>
-          <p class="price-figure">&#8377;{{ plan.display_inr }}</p>
-          <p class="field-hint" style="margin:0 0 1.1rem;">{{ plan.note }}</p>
+        <div class="card price-card card-hover {% if plan.badge == 'Most popular' or plan.is_intro %}is-featured{% endif %}">
+          {% if plan.badge %}
+            <span class="price-badge" {% if plan.badge == 'Best value' %}style="background:var(--ink);"{% elif plan.is_intro %}style="background:var(--warm);"{% endif %}>{{ plan.badge }}</span>
+          {% endif %}
+          <h2 style="margin:0;font-size:0.86rem;color:{% if plan.badge == 'Most popular' %}var(--accent){% elif plan.is_intro %}var(--warm){% else %}var(--muted){% endif %};text-transform:uppercase;letter-spacing:0.06em;">{{ plan.name }} &middot; {{ plan.label }}</h2>
+          <p class="price-figure">{% if plan.original_inr %}<del class="price-strike">&#8377;{{ plan.original_inr }}</del>{% endif %}&#8377;{{ plan.display_inr }}</p>
+          <p class="field-hint" style="margin:0 0 0.25rem;">{{ plan.note }}</p>
+          <p class="field-hint" style="margin:0 0 1.25rem;color:var(--warm);font-weight:600;">
+            {% if plan.is_intro %}One-time per account{% else %}&#8377;{{ plan.monthly_inr }}/mo{% if plan.savings_inr %} &middot; Save &#8377;{{ plan.savings_inr }}{% endif %}{% endif %}
+          </p>
           {% if dev_fallback %}
-            <form method="post" action="/billing/dev-complete/{{ portfolio.pk }}/">
+            <form method="post" action="/billing/dev-complete/{{ portfolio.pk }}/" style="margin-top:auto;">
               {% csrf_token %}
               <input type="hidden" name="duration_days" value="{{ plan.duration_days }}">
-              <button type="submit" class="btn btn-primary" style="width:100%;">Complete Test Payment (Local Dev Only)</button>
+              <button type="submit" class="btn {% if plan.badge == 'Most popular' %}btn-primary{% else %}btn-secondary{% endif %}" style="width:100%;">Complete Test Payment (Local Dev Only)</button>
             </form>
           {% else %}
-            <form method="post" action="/billing/checkout/{{ portfolio.pk }}/">
+            <form method="post" action="/billing/checkout/{{ portfolio.pk }}/" style="margin-top:auto;">
               {% csrf_token %}
               <input type="hidden" name="duration_days" value="{{ plan.duration_days }}">
-              <button type="submit" class="btn btn-primary" style="width:100%;">Pay &#8377;{{ plan.display_inr }} via UPI</button>
+              <button type="submit" class="btn {% if plan.badge == 'Most popular' %}btn-primary{% else %}btn-secondary{% endif %}" style="width:100%;">Pay &#8377;{{ plan.display_inr }} via UPI</button>
             </form>
           {% endif %}
         </div>
       {% endfor %}
     </div>
+    <div class="card" style="margin-top:1.25rem;padding:1.15rem 1.35rem;">
+      <p style="margin:0;font-size:0.9rem;color:var(--ink-2);"><strong>Supported UPI apps</strong> via Razorpay Checkout</p>
+      <div class="upi-row">
+        <span class="upi-chip">Google Pay</span>
+        <span class="upi-chip">PhonePe</span>
+        <span class="upi-chip">Paytm</span>
+        <span class="upi-chip">BHIM</span>
+      </div>
+    </div>
   {% endif %}
 
   {% if order and razorpay_key_id %}
-    <div class="card" style="margin-top:1.5rem;">
-      <p style="margin:0 0 0.75rem;">Order ready for <strong>&#8377;{% widthratio order.amount_paise 100 1 %}</strong> ({{ order.duration_days }} days).</p>
-      <button type="button" id="rzp-pay-btn" class="btn btn-primary">Open Razorpay UPI Checkout</button>
+    <div class="card card-raised" id="rzp-order-card" style="margin-top:1.5rem;">
+      <p style="margin:0 0 0.85rem;">Order ready for <strong>&#8377;{{ order.amount_inr_display }}</strong> ({{ order.duration_days }} days).</p>
+      <button type="button" id="rzp-pay-btn" class="btn btn-primary btn-lg">Open Razorpay UPI Checkout</button>
       <form id="rzp-verify-form" method="post" action="/billing/verify/" style="display:none;">
         {% csrf_token %}
         <input type="hidden" name="razorpay_order_id" id="rzp-order-id">
@@ -52,23 +86,39 @@
 {% if order and razorpay_key_id %}
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script>
-document.getElementById("rzp-pay-btn").addEventListener("click", function () {
-  const rzp = new Razorpay({
-    key: "{{ razorpay_key_id }}",
-    amount: "{{ order.amount_paise }}",
-    currency: "INR",
-    name: "{{ site_name }}",
-    description: "{{ portfolio.slug }}.{{ base_domain }} ({{ order.duration_days }} days)",
-    order_id: "{{ order.razorpay_order_id }}",
-    handler: function (resp) {
-      document.getElementById("rzp-order-id").value = resp.razorpay_order_id;
-      document.getElementById("rzp-payment-id").value = resp.razorpay_payment_id;
-      document.getElementById("rzp-signature").value = resp.razorpay_signature;
-      document.getElementById("rzp-verify-form").submit();
-    },
+(function () {
+  const btn = document.getElementById("rzp-pay-btn");
+  if (!btn) return;
+  btn.scrollIntoView({ behavior: "smooth", block: "center" });
+  btn.focus();
+  btn.addEventListener("click", function () {
+    if (typeof Razorpay !== "function") {
+      window.veloce.showToast("Could not load Razorpay Checkout. Check your connection and retry.", true);
+      return;
+    }
+    btn.disabled = true;
+    const rzp = new Razorpay({
+      key: "{{ razorpay_key_id|escapejs }}",
+      amount: {{ order.amount_paise }},
+      currency: "INR",
+      name: "{{ site_name|escapejs }}",
+      description: "{{ portfolio.slug|escapejs }}.{{ display_domain|escapejs }} ({{ order.duration_days }} days)",
+      order_id: "{{ order.razorpay_order_id|escapejs }}",
+      modal: { ondismiss: function () { btn.disabled = false; } },
+      handler: function (resp) {
+        document.getElementById("rzp-order-id").value = resp.razorpay_order_id;
+        document.getElementById("rzp-payment-id").value = resp.razorpay_payment_id;
+        document.getElementById("rzp-signature").value = resp.razorpay_signature;
+        document.getElementById("rzp-verify-form").submit();
+      },
+    });
+    rzp.on("payment.failed", function () {
+      btn.disabled = false;
+      window.veloce.showToast("Payment did not complete. Please try again.", true);
+    });
+    rzp.open();
   });
-  rzp.open();
-});
+})();
 </script>
 {% endif %}
 {% endblock %}

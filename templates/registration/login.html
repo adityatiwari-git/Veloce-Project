@@ -1,34 +1,43 @@
 {% extends "base.html" %}
 {% block title %}Log in — {{ site_name }}{% endblock %}
 {% block content %}
-<section class="container container-narrow" style="padding:3rem 1rem;">
-  <div class="card" style="max-width:440px;margin:0 auto;">
-    <h1 style="margin:0 0 0.35rem;font-size:1.5rem;">Log in</h1>
-    <p style="margin:0 0 1.4rem;color:var(--muted);font-size:0.94rem;">Manage your drafts and live links.</p>
+<section class="container auth-shell">
+  <div class="card card-raised" style="padding:2rem;">
+    <h1 style="margin:0 0 0.3rem;font-family:var(--font-serif);font-weight:400;font-size:2.1rem;">Welcome back</h1>
+    <p style="margin:0 0 1.5rem;color:var(--muted);font-size:0.95rem;">Sign in to edit previews, switch themes, and manage live links.</p>
     <form method="post" action="/auth/login/">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ next }}">
       {% if form.non_field_errors %}
-        <div class="alert alert-error">{{ form.non_field_errors }}</div>
+        <div class="alert alert-error" role="alert">{{ form.non_field_errors }}</div>
       {% endif %}
       <div class="field">
         <label for="id_username">Username</label>
-        <input id="id_username" name="username" type="text" required autocomplete="username" value="{{ form.username.value|default:'' }}">
-        {% if form.username.errors %}<p class="field-error">{{ form.username.errors|join:" " }}</p>{% endif %}
+        <input id="id_username" name="username" type="text" required maxlength="150" autocomplete="username" value="{{ form.username.value|default:'' }}" {% if form.username.errors %}aria-invalid="true" aria-describedby="username-error"{% endif %}>
+        {% if form.username.errors %}<p id="username-error" class="field-error" role="alert">{{ form.username.errors|join:" " }}</p>{% endif %}
       </div>
       <div class="field">
         <label for="id_password">Password</label>
         <div class="password-wrap">
-          <input id="id_password" name="password" type="password" required autocomplete="current-password">
-          <button type="button" class="password-toggle" data-password-toggle="id_password">Show</button>
+          <input id="id_password" name="password" type="password" required autocomplete="current-password" {% if form.password.errors %}aria-invalid="true" aria-describedby="password-error"{% endif %}>
+          <button type="button" class="password-toggle" data-password-toggle="id_password" aria-controls="id_password" aria-pressed="false" aria-label="Show password">Show</button>
         </div>
-        {% if form.password.errors %}<p class="field-error">{{ form.password.errors|join:" " }}</p>{% endif %}
+        {% if form.password.errors %}<p id="password-error" class="field-error" role="alert">{{ form.password.errors|join:" " }}</p>{% endif %}
       </div>
-      <button type="submit" class="btn btn-primary" style="width:100%;">Log in</button>
+      <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Log in</button>
     </form>
-    <p class="field-hint" style="margin-top:1.1rem;text-align:center;">
-      New here? <a href="/auth/signup/">Create an account</a>
+    <p class="field-hint" style="margin-top:1.25rem;text-align:center;">
+      New to {{ site_name }}? <a href="/auth/signup/{% if next %}?next={{ next|urlencode }}{% endif %}">Create a free account</a>
     </p>
   </div>
+  <aside class="auth-side" aria-hidden="true">
+    <h2>Your work deserves its own address.</h2>
+    <p>Custom {{ display_domain }} subdomains with four layouts, dark mode, six accent palettes, and live editing whenever your resume changes.</p>
+    <div style="border:1px solid var(--dark-border);border-radius:12px;padding:1.15rem;background:var(--dark-surface);">
+      <span style="font-family:var(--font-mono);font-size:0.78rem;color:#93c5fd;">priya.{{ display_domain }}</span>
+      <p style="margin:0.4rem 0 0.1rem;font-weight:700;font-size:1.1rem;color:#f8fafc;">Priya Nair</p>
+      <p style="margin:0;color:#94a3b8;font-size:0.86rem;">Frontend Developer &middot; Bengaluru</p>
+    </div>
+  </aside>
 </section>
 {% endblock %}

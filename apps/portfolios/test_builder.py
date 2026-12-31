@@ -49,7 +49,10 @@ class BuilderAndAuthTests(TestCase):
                 self.assertIn("/auth/login/", res["Location"])
 
     def test_slug_check_api_validates_and_checks_availability(self) -> None:
-        """Report taken, reserved, invalid, and available slugs via JSON API."""
+        """Require login on /api/check-slug/ and report taken, reserved, and available slugs."""
+        anon = self.client.get("/api/check-slug/?slug=fresh-slug")
+        self.assertEqual(anon.status_code, 401)
+        self.client.force_login(self.owner)
         self.assertFalse(self.client.get("/api/check-slug/?slug=owner-site").json()["available"])
         self.assertFalse(self.client.get("/api/check-slug/?slug=admin").json()["available"])
         self.assertTrue(self.client.get("/api/check-slug/?slug=fresh-slug").json()["available"])
@@ -88,9 +91,10 @@ class BuilderAndAuthTests(TestCase):
         res = self.client.post(f"/preview/{self.portfolio.pk}/theme/", {"theme": "neon-slop"})
         self.assertEqual(res.status_code, 400)
 
-    def test_manual_create_creates_draft_and_redirects_to_preview(self) -> None:
-        """Create a DRAFT portfolio via manual entry without needing Gemini."""
-        self.client.force_login(self.owner)
+    def test_manual_create_creates_draft_and_blocks_second_free_build(self) -> None:
+        """Allow 1 portfolio on the free tier and redirect a 2nd attempt to billing."""
+        fresh_user = User.objects.create_user(username="fresh-owner", password="pw")
+        self.client.force_login(fresh_user)
         res = self.client.post(
             "/create/",
             {
@@ -107,6 +111,9 @@ class BuilderAndAuthTests(TestCase):
         self.assertEqual(created.status, Portfolio.Status.DRAFT)
         self.assertEqual(created.site_json["name"], "Devika Rao")
         self.assertIn(f"/preview/{created.pk}/", res["Location"])
+        blocked = self.client.get("/create/")
+        self.assertEqual(blocked.status_code, 302)
+        self.assertIn(f"/billing/checkout/{created.pk}/", blocked["Location"])
 
     def test_logout_is_post_only(self) -> None:
         """Reject GET requests to /auth/logout/ with HTTP 405."""

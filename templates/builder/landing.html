@@ -1,118 +1,257 @@
 {% extends "base.html" %}
-{% block title %}{{ site_name }} — Turn your resume into a live link{% endblock %}
+{% block title %}{{ site_name }} — Build a portfolio worth sharing{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="hero" aria-labelledby="hero-title">
-    <div>
-      <h1 id="hero-title">Turn your resume into a live link.</h1>
-      <p class="hero-sub">Upload a PDF or enter details manually, pick a theme, and publish on your own subdomain.</p>
+<div class="hero-band">
+  <div class="container hero">
+    <div class="hero-in">
+      <p class="hero-eyebrow">Portfolio publishing for students &amp; builders</p>
+      <h1>Turn your resume into a live link.</h1>
+      <p class="hero-sub">Sign up free, upload a PDF or enter your details, customize colors and fonts, and publish on your own {{ display_domain }} subdomain.</p>
       <div class="hero-actions">
         {% if user.is_authenticated %}
-          <a href="/create/" class="btn btn-primary">Create a portfolio</a>
-          <a href="/dashboard/" class="btn btn-secondary">Open dashboard</a>
+          <a href="/create/" class="btn btn-primary btn-lg">Create a portfolio</a>
+          <a href="/dashboard/" class="btn btn-secondary btn-lg">Open dashboard</a>
         {% else %}
-          <a href="/auth/signup/" class="btn btn-primary">Build free preview</a>
-          <a href="#examples" class="btn btn-secondary">See examples</a>
+          <a href="/auth/signup/" class="btn btn-primary btn-lg">Start {{ plan_trial_days }}-day free trial</a>
+          <a href="#pricing" class="btn btn-secondary btn-lg">View plans</a>
         {% endif %}
       </div>
+      <p class="hero-note">{{ plan_trial_days }}-day free trial after sign-up &middot; {% if show_intro_30d %}First 30 days just &#8377;{{ plan_30d_intro_display }} (reg. &#8377;{{ plan_30d_display }}){% else %}One-time UPI plans from &#8377;{{ plan_30d_display }}{% endif %}</p>
     </div>
-    <div class="browser-mock" aria-hidden="true">
-      <div class="browser-bar">
-        <span class="browser-dot"></span>
-        <span class="browser-dot"></span>
-        <span class="browser-dot"></span>
-        <span class="browser-url">rahul.{{ base_domain }}</span>
-      </div>
-      <div class="browser-body">
-        <p class="mock-name">Rohan Kulkarni</p>
-        <p class="mock-role">Backend Engineer &middot; Pune, India</p>
-        <div class="mock-line"></div>
-        <div class="mock-line short"></div>
-        <div class="mock-chips">
-          <span class="mock-chip">Python</span>
-          <span class="mock-chip">Django</span>
-          <span class="mock-chip">PostgreSQL</span>
-          <span class="mock-chip">Docker</span>
-        </div>
-      </div>
-    </div>
-  </section>
 
-  <section id="how" class="section reveal" aria-labelledby="how-title">
-    <h2 id="how-title" class="section-title">How it works</h2>
-    <p class="section-sub">Three short steps from resume file to hosted subdomain.</p>
-    <div class="grid grid-3">
-      <div class="card card-hover">
-        <span class="step-num">Step 1</span>
-        <h3 style="margin:0 0 0.4rem;font-size:1.05rem;">Upload or type</h3>
-        <p style="margin:0;color:var(--muted);font-size:0.94rem;">Upload a PDF resume or fill in your details manually, then choose a subdomain slug.</p>
+    <div class="showcase-shell hero-in-2" aria-label="Portfolio preview">
+      <div class="showcase-bar">
+        <div class="showcase-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+        <span class="showcase-url">rohan.{{ display_domain }}</span>
+        {% if user.is_authenticated %}
+          <button type="button" id="hero-dark-toggle" class="mini-tab" style="border-color:var(--border);background:var(--surface);" aria-pressed="false">Dark</button>
+        {% else %}
+          <span class="field-hint" style="margin:0;font-size:0.74rem;">Preview</span>
+        {% endif %}
       </div>
-      <div class="card card-hover">
-        <span class="step-num">Step 2</span>
-        <h3 style="margin:0 0 0.4rem;font-size:1.05rem;">Preview and edit</h3>
-        <p style="margin:0;color:var(--muted);font-size:0.94rem;">Review a private link, switch between four clean themes, and update text before publishing.</p>
-      </div>
-      <div class="card card-hover">
-        <span class="step-num">Step 3</span>
-        <h3 style="margin:0 0 0.4rem;font-size:1.05rem;">Pay via UPI</h3>
-        <p style="margin:0;color:var(--muted);font-size:0.94rem;">Activate for 30 or 90 days with a one-time UPI payment. Renew anytime before or after expiry.</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="examples" class="section reveal" aria-labelledby="examples-title">
-    <h2 id="examples-title" class="section-title">Live examples</h2>
-    <p class="section-sub">Hand-built mobile-first layouts. The AI never writes raw HTML or CSS.</p>
-    <div class="grid grid-2">
-      {% for ex in examples %}
-        <div class="card card-hover" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;">
+      <div id="hero-mini-portfolio" class="mini-portfolio" style="--mp-accent:#1d4ed8;--mp-soft:#eff6ff;--mp-on-accent:#ffffff;">
+        <div class="mp-head">
           <div>
-            <strong style="display:block;font-size:1rem;">{{ ex.label }}</strong>
-            <span class="field-hint" style="margin:0;">{{ ex.slug }}.{{ base_domain }}</span>
+            <p class="mp-name">Rohan Kulkarni</p>
+            <p class="mp-role">Backend Engineer &middot; Pune, India</p>
           </div>
-          <a href="{{ ex.url }}" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">Open</a>
+          <span class="mp-avatar" aria-hidden="true">RK</span>
         </div>
+        <p class="mp-bio">Builds reliable Python APIs, clean PostgreSQL schemas, and small web tools used by 600+ campus students.</p>
+        <div class="mp-grid">
+          <div class="mp-card">
+            <strong>MessMenu API</strong>
+            <span>Cached Django endpoint for hostel schedules</span>
+          </div>
+          <div class="mp-card">
+            <strong>Kaveri Logistics</strong>
+            <span>Backend intern &middot; Cut export time by 84%</span>
+          </div>
+        </div>
+        <div class="mp-tags">
+          <span>Python</span>
+          <span>Django</span>
+          <span>PostgreSQL</span>
+          <span>Docker</span>
+        </div>
+      </div>
+      {% if user.is_authenticated %}
+        <div class="showcase-controls">
+          <div class="mini-tabs" role="group" aria-label="Preview layout">
+            <button type="button" class="mini-tab is-active" data-hero-layout="minimal" aria-pressed="true">Minimal</button>
+            <button type="button" class="mini-tab" data-hero-layout="bento" aria-pressed="false">Bento</button>
+            <button type="button" class="mini-tab" data-hero-layout="editorial" aria-pressed="false">Editorial</button>
+          </div>
+          <div class="swatch-row" role="group" aria-label="Preview accent color">
+            <button type="button" class="swatch is-active" style="background:#1d4ed8;" data-hero-swatch="#1d4ed8" data-hero-soft="#eff6ff" data-hero-dark-accent="#60a5fa" data-hero-dark-soft="#172554" aria-label="Cobalt" aria-pressed="true"></button>
+            <button type="button" class="swatch" style="background:#047857;" data-hero-swatch="#047857" data-hero-soft="#ecfdf5" data-hero-dark-accent="#34d399" data-hero-dark-soft="#052e23" aria-label="Emerald" aria-pressed="false"></button>
+            <button type="button" class="swatch" style="background:#c2410c;" data-hero-swatch="#c2410c" data-hero-soft="#fff7ed" data-hero-dark-accent="#fb923c" data-hero-dark-soft="#431407" aria-label="Terracotta" aria-pressed="false"></button>
+            <button type="button" class="swatch" style="background:#9f1239;" data-hero-swatch="#9f1239" data-hero-soft="#fff1f2" data-hero-dark-accent="#fb7185" data-hero-dark-soft="#4c0519" aria-label="Burgundy" aria-pressed="false"></button>
+            <button type="button" class="swatch" style="background:#334155;" data-hero-swatch="#334155" data-hero-soft="#f1f5f9" data-hero-dark-accent="#cbd5e1" data-hero-dark-soft="#1e293b" aria-label="Graphite" aria-pressed="false"></button>
+          </div>
+        </div>
+      {% else %}
+        <div class="showcase-controls" style="justify-content:center;">
+          <a href="/auth/signup/" style="font-size:0.8rem;font-weight:600;text-decoration:none;">Sign up to customize layouts, colors, and fonts &rarr;</a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<section id="how" class="section">
+  <div class="container">
+    <p class="section-kicker reveal">How it works</p>
+    <h2 class="section-title reveal">From resume to custom link in minutes.</h2>
+    <p class="section-sub reveal">Create an account to try every feature free for {{ plan_trial_days }} days before choosing a paid plan.</p>
+    <div class="grid grid-3 reveal">
+      <div class="card card-hover card-raised">
+        <span class="icon-box" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+        </span>
+        <h3 style="margin:0 0 0.4rem;font-size:1.1rem;">1. Sign up &amp; add your story</h3>
+        <p style="margin:0;color:var(--muted);font-size:0.94rem;">Upload a PDF resume or enter your projects, experience, and links manually inside a clean form.</p>
+      </div>
+      <div class="card card-hover card-raised">
+        <span class="icon-box warm" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+        </span>
+        <h3 style="margin:0 0 0.4rem;font-size:1.1rem;">2. Style colors &amp; fonts</h3>
+        <p style="margin:0;color:var(--muted);font-size:0.94rem;">Pick a layout, accent color, daylight or midnight surface, and font pairing inside the live studio preview.</p>
+      </div>
+      <div class="card card-hover card-raised">
+        <span class="icon-box emerald" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        </span>
+        <h3 style="margin:0 0 0.4rem;font-size:1.1rem;">3. Go live for {{ plan_trial_days }} days free</h3>
+        <p style="margin:0;color:var(--muted);font-size:0.94rem;">Test your live subdomain for {{ plan_trial_days }} days at &#8377;0. Keep it online anytime with a 30, 60, or 120-day UPI pass.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="themes" class="dark-band">
+  <div class="container">
+    <p class="section-kicker reveal">Theme library</p>
+    <h2 class="section-title reveal" style="color:var(--dark-text);">Four layouts built to look sharp on every screen.</h2>
+    <p class="section-sub reveal">Every theme supports 6 accent palettes, Warm Paper / Daylight / Midnight surfaces, and 4 font pairings.</p>
+    <div class="grid grid-4 reveal">
+      {% for ex in examples %}
+        <article class="theme-gallery-card">
+          <div class="tg-preview tg-{{ ex.label|lower }}" aria-hidden="true">
+            {% if ex.label == "Bento" %}
+              <div class="tg-tiles"><div class="tg-tile"></div><div class="tg-tile" style="background:#eff6ff;"></div></div>
+              <div class="tg-tiles"><div class="tg-tile" style="background:#fff7ed;"></div><div class="tg-tile"></div></div>
+            {% elif ex.label == "Editorial" %}
+              <div style="font-size:1.35rem;line-height:1;">Meera Iyer</div>
+              <div class="tg-bar w85"></div>
+              <div class="tg-bar w60"></div>
+            {% elif ex.label == "Researcher" %}
+              <div style="font-size:0.7rem;font-weight:700;letter-spacing:0.06em;color:#1d4ed8;">PUBLICATIONS</div>
+              <div class="tg-bar w85"></div>
+              <div class="tg-bar w60"></div>
+              <div class="tg-bar w40"></div>
+            {% else %}
+              <div class="tg-bar w60" style="height:12px;"></div>
+              <div class="tg-bar w85"></div>
+              <div class="tg-bar w40"></div>
+            {% endif %}
+          </div>
+          <div class="tg-body">
+            <div>
+              <strong>{{ ex.label }}</strong>
+              <span>{{ ex.slug }}.{{ display_domain }}</span>
+            </div>
+            <a href="{{ ex.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-light btn-sm">Demo</a>
+          </div>
+        </article>
       {% endfor %}
     </div>
-  </section>
+  </div>
+</section>
 
-  <section id="pricing" class="section reveal" aria-labelledby="pricing-title">
-    <h2 id="pricing-title" class="section-title">Simple pricing</h2>
-    <p class="section-sub">One-time UPI payment. No auto-renewal.</p>
-    <div class="grid grid-2" style="max-width:740px;">
-      <div class="card card-hover">
-        <strong style="font-size:0.94rem;color:var(--muted);">1 month</strong>
-        <p class="price-figure">&#8377;{{ plan_30d_display }}</p>
-        <p style="margin:0;color:var(--muted);font-size:0.94rem;">30 days live on your chosen subdomain with all four themes.</p>
+<section id="pricing" class="section">
+  <div class="container">
+    <p class="section-kicker reveal">Simple pricing</p>
+    <h2 class="section-title reveal">Try free for {{ plan_trial_days }} days. Pay only to stay live.</h2>
+    <p class="section-sub reveal">Account required to build. All paid passes are one-time UPI payments with no auto-renewal.</p>
+    <div class="grid grid-plans reveal">
+      <div class="card price-card card-hover">
+        <strong style="font-size:0.84rem;color:var(--live);text-transform:uppercase;letter-spacing:0.06em;">Free Trial</strong>
+        <p class="price-figure">&#8377;0</p>
+        <p class="field-hint" style="margin:0;">{{ plan_trial_days }} days live &middot; 1 per account</p>
+        <ul class="check-list">
+          <li><span class="check-icon">&#10003;</span><span>Build 1 portfolio after signing in</span></li>
+          <li><span class="check-icon">&#10003;</span><span>All 4 themes, colors &amp; fonts</span></li>
+          <li><span class="check-icon">&#10003;</span><span>Live subdomain for {{ plan_trial_days }} days</span></li>
+        </ul>
+        <a href="{% if user.is_authenticated %}/create/{% else %}/auth/signup/{% endif %}" class="btn btn-secondary" style="margin-top:auto;">Start free trial</a>
       </div>
-      <div class="card card-hover" style="border-color:var(--accent);">
-        <strong style="font-size:0.94rem;color:var(--accent);">3 months</strong>
-        <p class="price-figure">&#8377;{{ plan_90d_display }}</p>
-        <p style="margin:0;color:var(--muted);font-size:0.94rem;">90 days live. Save &#8377;{{ plan_savings_display }} compared with three 1-month renewals.</p>
+
+      <div class="card price-card card-hover">
+        {% if show_intro_30d %}<span class="price-badge" style="background:var(--warm);">First-time offer</span>{% endif %}
+        <strong style="font-size:0.84rem;color:{% if show_intro_30d %}var(--warm){% else %}var(--muted){% endif %};text-transform:uppercase;letter-spacing:0.06em;">Starter</strong>
+        {% if show_intro_30d %}
+          <p class="price-figure"><del class="price-strike">&#8377;{{ plan_30d_display }}</del>&#8377;{{ plan_30d_intro_display }}</p>
+          <p class="field-hint" style="margin:0;color:var(--warm);font-weight:600;">First 30 days &middot; then &#8377;{{ plan_30d_display }}/30d</p>
+        {% else %}
+          <p class="price-figure">&#8377;{{ plan_30d_display }}</p>
+          <p class="field-hint" style="margin:0;">30 days live hosting</p>
+        {% endif %}
+        <ul class="check-list">
+          <li><span class="check-icon">&#10003;</span><span>Custom {{ display_domain }} subdomain</span></li>
+          <li><span class="check-icon">&#10003;</span><span>Live visual form editor anytime</span></li>
+          <li><span class="check-icon">&#10003;</span><span>Great for an interview sprint</span></li>
+        </ul>
+        <a href="{% if user.is_authenticated %}/dashboard/{% else %}/auth/signup/{% endif %}" class="btn btn-secondary" style="margin-top:auto;">{% if show_intro_30d %}Claim &#8377;{{ plan_30d_intro_display }} offer{% else %}Choose Starter{% endif %}</a>
+      </div>
+
+      <div class="card price-card is-featured card-hover">
+        <span class="price-badge">Popular</span>
+        <strong style="font-size:0.84rem;color:var(--accent);text-transform:uppercase;letter-spacing:0.06em;">Growth</strong>
+        <p class="price-figure">&#8377;{{ plan_60d_display }}</p>
+        <p class="field-hint" style="margin:0;color:var(--warm);font-weight:600;">60 days live{% if plan_60d_savings %} &middot; Save &#8377;{{ plan_60d_savings }}{% endif %}</p>
+        <ul class="check-list">
+          <li><span class="check-icon">&#10003;</span><span>Covers a full hiring cycle</span></li>
+          <li><span class="check-icon">&#10003;</span><span>Create &amp; manage multiple links</span></li>
+          <li><span class="check-icon">&#10003;</span><span>Renewals stack remaining days</span></li>
+        </ul>
+        <a href="{% if user.is_authenticated %}/dashboard/{% else %}/auth/signup/{% endif %}" class="btn btn-primary" style="margin-top:auto;">Choose Growth</a>
+      </div>
+
+      <div class="card price-card card-hover">
+        <span class="price-badge" style="background:var(--ink);">Best value</span>
+        <strong style="font-size:0.84rem;color:var(--ink);text-transform:uppercase;letter-spacing:0.06em;">Season Pass</strong>
+        <p class="price-figure">&#8377;{{ plan_120d_display }}</p>
+        <p class="field-hint" style="margin:0;color:var(--warm);font-weight:600;">120 days live{% if plan_120d_savings %} &middot; Save &#8377;{{ plan_120d_savings }}{% endif %}</p>
+        <ul class="check-list">
+          <li><span class="check-icon">&#10003;</span><span>Entire placement season live</span></li>
+          <li><span class="check-icon">&#10003;</span><span>Lowest cost per month</span></li>
+          <li><span class="check-icon">&#10003;</span><span>60-day paused grace after expiry</span></li>
+        </ul>
+        <a href="{% if user.is_authenticated %}/dashboard/{% else %}/auth/signup/{% endif %}" class="btn btn-secondary" style="margin-top:auto;">Choose Season Pass</a>
       </div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section class="section faq reveal" aria-labelledby="faq-title">
-    <h2 id="faq-title" class="section-title">Questions</h2>
-    <div style="max-width:740px;">
-      <details>
-        <summary>Do I pay before seeing my portfolio?</summary>
-        <div class="faq-body">No. Building, switching themes, editing text, and viewing your private preview are free.</div>
-      </details>
-      <details>
-        <summary>What happens to my uploaded PDF?</summary>
-        <div class="faq-body">It is parsed in memory to extract structured text fields and is not stored on disk afterwards.</div>
-      </details>
-      <details>
-        <summary>What happens when my link expires?</summary>
-        <div class="faq-body">Visitors see a clean paused screen instead of your resume details. Your draft stays saved for 60 days so you can reactivate anytime.</div>
-      </details>
-      <details>
-        <summary>Can I remove the footer link?</summary>
-        <div class="faq-body">No. Every live portfolio keeps a small "Built with {{ site_name }}" link in the footer.</div>
-      </details>
+<section class="section section-bordered faq">
+  <div class="container">
+    <div class="grid grid-2" style="align-items:start;gap:2.5rem;">
+      <div class="reveal">
+        <p class="section-kicker">FAQ</p>
+        <h2 class="section-title">Clear answers before you start.</h2>
+        <p class="section-sub" style="margin-bottom:0;">No lock-in, no subscriptions that surprise you, and your PDF stays private.</p>
+      </div>
+      <div class="reveal">
+        <details>
+          <summary>How does the {{ plan_trial_days }}-day free trial work?</summary>
+          <div class="faq-body">Create an account to unlock the builder. You can build 1 portfolio, customize themes, colors, and fonts, and take your subdomain live for {{ plan_trial_days }} days at &#8377;0 (once per account).</div>
+        </details>
+        <details>
+          <summary>What happens after the {{ plan_trial_days }} days end?</summary>
+          <div class="faq-body">Public visitors see a clean paused screen without your resume details. Your draft stays saved for 60 days so you can pick a 30, 60, or 120-day pass to reactivate anytime.</div>
+        </details>
+        <details>
+          <summary>Can I change colors, fonts, or text after publishing?</summary>
+          <div class="faq-body">Yes. Open your studio editor from the dashboard anytime and updates show up immediately on your live subdomain.</div>
+        </details>
+        <details>
+          <summary>What happens to my uploaded PDF?</summary>
+          <div class="faq-body">It is parsed in memory (up to 5 MB) to extract structured JSON fields and is never saved to disk afterwards.</div>
+        </details>
+      </div>
     </div>
-  </section>
-</div>
+  </div>
+</section>
+
+<section class="container" style="padding-bottom:1.5rem;">
+  <div class="cta-band reveal">
+    <div>
+      <h2>Ready to ship your portfolio link?</h2>
+      <p>Sign up free to start your {{ plan_trial_days }}-day trial and publish in minutes.</p>
+    </div>
+    <a href="{% if user.is_authenticated %}/create/{% else %}/auth/signup/{% endif %}" class="btn btn-light btn-lg">Start {{ plan_trial_days }}-day free trial</a>
+  </div>
+</section>
 {% endblock %}

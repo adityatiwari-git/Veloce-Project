@@ -7,14 +7,23 @@ venv/
 
 # Environment & secrets
 .env
+.env.*
+!.env.example
 
 # Database
 *.sqlite3
 *.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
 
 # Django static & uploads
 staticfiles/
 media/
+
+# Logs & local archives
+*.log
+*.zip
+*.bundle
 
 # OS & editor
 .DS_Store

@@ -55,9 +55,11 @@ class AnalyticsSecurityAndCleanupTests(TestCase):
         home = self.client.get("/")
         self.assertEqual(home["X-Content-Type-Options"], "nosniff")
         self.assertEqual(home["Referrer-Policy"], "strict-origin-when-cross-origin")
-        self.assertEqual(home["X-Frame-Options"], "SAMEORIGIN")
+        self.assertEqual(home["X-Frame-Options"], "DENY")
         self.assertNotIn("checkout.razorpay.com", home["Content-Security-Policy"])
         self.client.force_login(self.user)
+        preview_frame = self.client.get(f"/preview/{self.portfolio.pk}/render/")
+        self.assertEqual(preview_frame["X-Frame-Options"], "SAMEORIGIN")
         checkout = self.client.get(f"/billing/checkout/{self.portfolio.pk}/")
         self.assertIn("checkout.razorpay.com", checkout["Content-Security-Policy"])
 

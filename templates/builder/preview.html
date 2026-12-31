@@ -1,54 +1,141 @@
 {% extends "base.html" %}
-{% block title %}Preview {{ portfolio.slug }} — {{ site_name }}{% endblock %}
+{% block title %}Studio — {{ portfolio.slug }}.{{ display_domain }}{% endblock %}
 {% block content %}
-<section class="container" style="padding:1.75rem 1rem 3rem;">
-  <div class="preview-toolbar">
-    <div>
-      <strong style="font-size:1rem;">{{ portfolio.slug }}.{{ base_domain }}</strong>
-      <p class="field-hint" style="margin:0.15rem 0 0;">
-        Free AI generations left: {{ generations_remaining }} / {{ max_free_generations }}
-      </p>
+<section class="container container-wide" style="padding-block:1.5rem 3rem;">
+  <div class="studio-topbar">
+    <div style="display:flex;align-items:center;gap:0.85rem;flex-wrap:wrap;min-width:0;">
+      <a href="/dashboard/" class="btn btn-secondary btn-sm">&larr; Dashboard</a>
+      <div style="min-width:0;">
+        <strong class="code-wrap" style="font-family:var(--font-mono);font-size:0.95rem;">{{ portfolio.slug }}.{{ display_domain }}</strong>
+        <p class="field-hint" style="margin:0;">Free AI generations left: {{ generations_remaining }} / {{ max_free_generations }}</p>
+      </div>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
-      <select id="theme-switcher" aria-label="Theme" style="min-height:38px;padding:0.35rem 0.6rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);">
-        {% for value, label in themes %}
-          <option value="{{ value }}" {% if portfolio.theme == value %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-      <button type="button" class="btn btn-secondary btn-sm" id="frame-desktop">Desktop</button>
-      <button type="button" class="btn btn-secondary btn-sm" id="frame-mobile">Mobile</button>
-      <button type="button" class="btn btn-secondary btn-sm" data-open-overlay="inline-editor-drawer">Edit text</button>
-      <button type="button" class="btn btn-secondary btn-sm" data-open-overlay="regen-modal">Regenerate</button>
-      <a href="/billing/checkout/{{ portfolio.pk }}/" class="btn btn-primary btn-sm">Publish live</a>
+      <button type="button" class="btn btn-secondary btn-sm is-active" id="frame-desktop" aria-pressed="true" style="border-color:var(--accent);">Desktop</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="frame-mobile" aria-pressed="false">Mobile</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-open-overlay="regen-modal">Regenerate PDF</button>
+      {% if portfolio.is_live %}
+        <button type="button" class="btn btn-secondary btn-sm" data-copy-text="{{ live_url }}">Copy link</button>
+      {% endif %}
+      {% if trial_eligible %}
+        <form method="post" action="/billing/trial/{{ portfolio.pk }}/" style="margin:0;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-dark btn-sm">Start {{ plan_trial_days }}-day trial</button>
+        </form>
+      {% endif %}
+      {% if portfolio.status != 'SUSPENDED' %}
+        <a href="/billing/checkout/{{ portfolio.pk }}/" class="btn btn-primary btn-sm">{% if portfolio.is_live %}Renew{% else %}Plans{% endif %}</a>
+      {% endif %}
     </div>
   </div>
 
-  <div class="preview-stage">
-    <iframe id="preview-frame" class="preview-frame" src="/preview/{{ portfolio.pk }}/render/" title="Portfolio preview"></iframe>
+  <div class="studio-layout">
+    <aside class="studio-sidebar" data-tab-group>
+      <div class="tabs" role="tablist" aria-label="Studio editor tabs" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);">
+        <button type="button" id="stab-design" role="tab" aria-selected="true" tabindex="0" class="tab-btn is-active" data-tab-target="design">Design</button>
+        <button type="button" id="stab-content" role="tab" aria-selected="false" tabindex="-1" class="tab-btn" data-tab-target="content">Content</button>
+        <button type="button" id="stab-json" role="tab" aria-selected="false" tabindex="-1" class="tab-btn" data-tab-target="json">JSON</button>
+      </div>
+
+      <div role="tabpanel" aria-labelledby="stab-design" class="tab-pane is-active" data-tab-pane="design">
+        <p class="section-mini-title" style="margin-top:0.25rem;">Layout theme</p>
+        <div class="theme-grid" role="group" aria-label="Layout theme">
+          {% for value, label in themes %}
+            <button type="button" class="surface-btn {% if portfolio.theme == value %}is-active{% endif %}" data-design-theme="{{ value }}" aria-pressed="{% if portfolio.theme == value %}true{% else %}false{% endif %}" style="align-items:flex-start;padding:0.7rem 0.75rem;text-align:left;">
+              <strong>{{ label }}</strong>
+              <span style="color:var(--muted);font-weight:400;">{% if value == 'bento' %}Card grid{% elif value == 'editorial' %}Serif essay{% elif value == 'researcher' %}Academic CV{% else %}Clean linear{% endif %}</span>
+            </button>
+          {% endfor %}
+        </div>
+
+        <p class="section-mini-title">Accent color</p>
+        <div class="swatch-row" role="group" aria-label="Accent color" style="gap:0.6rem;">
+          {% for key, preset in accent_presets.items %}
+            <button type="button" class="swatch {% if current_design.accent == key %}is-active{% endif %}" style="background:{{ preset.hex }};width:32px;height:32px;" data-design-accent="{{ key }}" aria-label="{{ preset.label }}" aria-pressed="{% if current_design.accent == key %}true{% else %}false{% endif %}" title="{{ preset.label }}"></button>
+          {% endfor %}
+        </div>
+
+        <p class="section-mini-title">Surface mood</p>
+        <div class="surface-grid" role="group" aria-label="Surface mood">
+          {% for key, preset in surface_presets.items %}
+            <button type="button" class="surface-btn {% if current_design.surface == key %}is-active{% endif %}" data-design-surface="{{ key }}" aria-pressed="{% if current_design.surface == key %}true{% else %}false{% endif %}">
+              <span class="surface-dot" style="background:{{ preset.swatch }};"></span>
+              <span>{{ preset.label }}</span>
+            </button>
+          {% endfor %}
+        </div>
+
+        <p class="section-mini-title">Font pairing</p>
+        <div class="theme-grid" role="group" aria-label="Font pairing">
+          {% for key, preset in font_presets.items %}
+            <button type="button" class="surface-btn {% if current_design.font_pair == key %}is-active{% endif %}" data-design-font="{{ key }}" aria-pressed="{% if current_design.font_pair == key %}true{% else %}false{% endif %}" style="align-items:flex-start;padding:0.65rem 0.75rem;text-align:left;">
+              <strong>{{ preset.label }}</strong>
+              <span style="color:var(--muted);font-weight:400;">{{ preset.sample }}</span>
+            </button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div role="tabpanel" aria-labelledby="stab-content" class="tab-pane" data-tab-pane="content" hidden>
+        <div id="visual-error" class="alert alert-error" role="alert" style="display:none;"></div>
+        <div class="field"><label for="ed_name">Full name</label><input id="ed_name" type="text" maxlength="80"></div>
+        <div class="field"><label for="ed_headline">Headline</label><input id="ed_headline" type="text" maxlength="140"></div>
+        <div class="grid grid-2">
+          <div class="field"><label for="ed_location">Location</label><input id="ed_location" type="text" maxlength="80"></div>
+          <div class="field"><label for="ed_email">Email</label><input id="ed_email" type="email" maxlength="120"></div>
+        </div>
+        <div class="field"><label for="ed_orcid">ORCID URL (optional)</label><input id="ed_orcid" type="url" placeholder="https://orcid.org/0000-0000-0000-0000"></div>
+        <div class="field"><label for="ed_bio">Short bio</label><textarea id="ed_bio" maxlength="600"></textarea></div>
+        <div class="field"><label for="ed_skills">Skills (comma-separated)</label><input id="ed_skills" type="text"></div>
+        <div class="field"><label for="ed_coursework">Coursework (comma-separated)</label><input id="ed_coursework" type="text"></div>
+
+        <div class="section-mini-title"><span>Links</span><button type="button" class="chip" id="add-link-btn">+ Add</button></div>
+        <div id="ed-links"></div>
+
+        <div class="section-mini-title"><span>Projects</span><button type="button" class="chip" id="add-project-btn">+ Add</button></div>
+        <div id="ed-projects"></div>
+
+        <div class="section-mini-title"><span>Experience</span><button type="button" class="chip" id="add-exp-btn">+ Add</button></div>
+        <div id="ed-experience"></div>
+
+        <div class="section-mini-title"><span>Education</span><button type="button" class="chip" id="add-edu-btn">+ Add</button></div>
+        <div id="ed-education"></div>
+
+        <div class="section-mini-title"><span>Publications</span><button type="button" class="chip" id="add-pub-btn">+ Add</button></div>
+        <div id="ed-publications"></div>
+
+        <button type="button" id="save-visual-btn" class="btn btn-primary" style="width:100%;margin-top:0.85rem;">Save content changes</button>
+      </div>
+
+      <div role="tabpanel" aria-labelledby="stab-json" class="tab-pane" data-tab-pane="json" hidden>
+        <p class="field-hint" style="margin:0 0 0.7rem;">Power-user editor. Every save is validated through our schema and https-only link filter.</p>
+        <div id="inline-error" class="alert alert-error" role="alert" style="display:none;"></div>
+        <div class="field">
+          <label for="inline-json">Portfolio JSON</label>
+          <textarea id="inline-json" style="min-height:420px;font-family:var(--font-mono);font-size:0.8rem;">{{ site_json_text }}</textarea>
+        </div>
+        <button type="button" id="save-inline-btn" class="btn btn-primary" style="width:100%;">Save JSON</button>
+      </div>
+    </aside>
+
+    <div class="studio-stage">
+      <div class="studio-browser-bar">
+        <div class="showcase-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+        <span class="showcase-url code-wrap">{{ portfolio.slug }}.{{ display_domain }}</span>
+        <span class="field-hint" style="margin:0;">Live preview</span>
+      </div>
+      <div class="studio-frame-wrap">
+        <iframe id="preview-frame" class="preview-frame" src="/preview/{{ portfolio.pk }}/render/" title="Portfolio preview"></iframe>
+      </div>
+    </div>
   </div>
 </section>
-
-<div id="inline-editor-drawer" class="overlay drawer-overlay" role="dialog" aria-modal="true" aria-labelledby="editor-title">
-  <div class="drawer-panel">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
-      <h2 id="editor-title" style="margin:0;font-size:1.2rem;">Edit portfolio data</h2>
-      <button type="button" class="btn btn-secondary btn-sm" data-close-overlay>Close</button>
-    </div>
-    <p class="field-hint" style="margin:0 0 0.75rem;">Every save is checked against our schema and https-only link filter.</p>
-    <div id="inline-error" class="alert alert-error" style="display:none;"></div>
-    <div class="field">
-      <label for="inline-json">Portfolio JSON</label>
-      <textarea id="inline-json" style="min-height:420px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:0.84rem;">{{ site_json_text }}</textarea>
-    </div>
-    <button type="button" id="save-inline-btn" class="btn btn-primary" style="width:100%;">Save changes</button>
-  </div>
-</div>
 
 <div id="regen-modal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="regen-title">
   <div class="modal-panel">
     <h2 id="regen-title" style="margin:0 0 0.4rem;font-size:1.2rem;">Regenerate from PDF</h2>
     <p class="field-hint" style="margin:0 0 1rem;">{{ generations_remaining }} of {{ max_free_generations }} free generations remaining.</p>
-    <form method="post" action="/preview/{{ portfolio.pk }}/regenerate/" enctype="multipart/form-data">
+    <form id="regen-form" method="post" action="/preview/{{ portfolio.pk }}/regenerate/" enctype="multipart/form-data">
       {% csrf_token %}
       <div class="field">
         <label for="regen_pdf">Resume PDF</label>
@@ -60,7 +147,7 @@
       </div>
       <div style="display:flex;justify-content:flex-end;gap:0.6rem;">
         <button type="button" class="btn btn-secondary btn-sm" data-close-overlay>Cancel</button>
-        <button type="submit" class="btn btn-primary btn-sm" {% if generations_remaining == 0 %}disabled{% endif %}>Regenerate</button>
+        <button type="submit" id="regen-submit" class="btn btn-primary btn-sm" {% if generations_remaining == 0 %}disabled{% endif %}>Regenerate</button>
       </div>
     </form>
   </div>
@@ -70,46 +157,228 @@
 <script>
 (function () {
   const frame = document.getElementById("preview-frame");
-  const switcher = document.getElementById("theme-switcher");
-  document.getElementById("frame-desktop").addEventListener("click", () => frame.classList.remove("is-mobile"));
-  document.getElementById("frame-mobile").addEventListener("click", () => frame.classList.add("is-mobile"));
+  const jsonBox = document.getElementById("inline-json");
+  const desktopBtn = document.getElementById("frame-desktop");
+  const mobileBtn = document.getElementById("frame-mobile");
+  let siteState = {};
+  let contentDirty = false;
+  let jsonDirty = false;
+  let inFlight = false;
+  let savedScrollY = 0;
 
-  switcher.addEventListener("change", async () => {
+  try {
+    const parsed = JSON.parse(jsonBox.value || "{}");
+    siteState = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch (_e) { siteState = {}; }
+
+  window.addEventListener("beforeunload", (e) => {
+    if (contentDirty || jsonDirty) { e.preventDefault(); e.returnValue = ""; }
+  });
+  jsonBox.addEventListener("input", () => { jsonDirty = true; });
+  document.querySelector('[data-tab-pane="content"]').addEventListener("input", () => { contentDirty = true; });
+
+  const setViewport = (isMobile) => {
+    frame.classList.toggle("is-mobile", isMobile);
+    desktopBtn.setAttribute("aria-pressed", String(!isMobile));
+    mobileBtn.setAttribute("aria-pressed", String(isMobile));
+    desktopBtn.style.borderColor = isMobile ? "" : "var(--accent)";
+    mobileBtn.style.borderColor = isMobile ? "var(--accent)" : "";
+  };
+  desktopBtn.addEventListener("click", () => setViewport(false));
+  mobileBtn.addEventListener("click", () => setViewport(true));
+
+  frame.addEventListener("load", () => {
+    frame.classList.remove("is-fading");
+    try { frame.contentWindow.scrollTo(0, savedScrollY); } catch (_e) {}
+  });
+
+  function reloadFrame(msg) {
+    try { savedScrollY = frame.contentWindow.scrollY || 0; } catch (_e) { savedScrollY = 0; }
     frame.classList.add("is-fading");
-    const body = new URLSearchParams({ theme: switcher.value });
-    const res = await fetch("/preview/{{ portfolio.pk }}/theme/", {
+    frame.contentWindow.location.reload();
+    if (msg) window.veloce.showToast(msg);
+  }
+
+  async function postJsonForm(url, params) {
+    const res = await fetch(url, {
       method: "POST",
       headers: { "X-CSRFToken": window.veloce.getCsrfToken(), "Content-Type": "application/x-www-form-urlencoded" },
-      body,
+      body: new URLSearchParams(params),
     });
-    if (res.ok) {
-      frame.contentWindow.location.reload();
-      window.veloce.showToast("Theme updated.");
-    } else {
-      window.veloce.showToast("Could not switch theme.", true);
+    const ct = res.headers.get("content-type") || "";
+    const data = ct.includes("application/json") ? await res.json() : { error: "Unexpected server response." };
+    return { ok: res.ok, data };
+  }
+
+  async function saveDesign(params, activeBtn, groupSelector) {
+    if (inFlight) return;
+    inFlight = true;
+    try {
+      const { ok, data } = await postJsonForm("/preview/{{ portfolio.pk }}/design/", params);
+      if (ok) {
+        document.querySelectorAll(groupSelector).forEach((b) => {
+          const active = b === activeBtn;
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-pressed", String(active));
+        });
+        siteState.design = data.design;
+        if (!jsonDirty) jsonBox.value = JSON.stringify(siteState, null, 2);
+        reloadFrame("Look updated.");
+      } else {
+        window.veloce.showToast(data.error || "Could not update design.", true);
+      }
+    } catch (_e) {
+      window.veloce.showToast("Network error while saving design.", true);
+    } finally {
+      inFlight = false;
     }
-    setTimeout(() => frame.classList.remove("is-fading"), 220);
+  }
+
+  document.querySelectorAll("[data-design-theme]").forEach((b) => b.addEventListener("click", () => saveDesign({ theme: b.dataset.designTheme }, b, "[data-design-theme]")));
+  document.querySelectorAll("[data-design-accent]").forEach((b) => b.addEventListener("click", () => saveDesign({ accent: b.dataset.designAccent }, b, "[data-design-accent]")));
+  document.querySelectorAll("[data-design-surface]").forEach((b) => b.addEventListener("click", () => saveDesign({ surface: b.dataset.designSurface }, b, "[data-design-surface]")));
+  document.querySelectorAll("[data-design-font]").forEach((b) => b.addEventListener("click", () => saveDesign({ font_pair: b.dataset.designFont }, b, "[data-design-font]")));
+
+  function mkField(label, val, cls, isArea) {
+    const wrap = document.createElement("div");
+    wrap.className = "field";
+    wrap.style.marginBottom = "0.55rem";
+    const lbl = document.createElement("label");
+    lbl.textContent = label;
+    const inp = document.createElement(isArea ? "textarea" : "input");
+    if (!isArea) inp.type = "text";
+    else inp.style.minHeight = "62px";
+    inp.className = cls;
+    inp.value = val || "";
+    wrap.appendChild(lbl);
+    wrap.appendChild(inp);
+    return wrap;
+  }
+
+  function addRepeatCard(containerId, title, fields, values) {
+    const box = document.getElementById(containerId);
+    const card = document.createElement("div");
+    card.className = "repeat-item";
+    const head = document.createElement("div");
+    head.className = "repeat-head";
+    const span = document.createElement("span");
+    span.textContent = title;
+    const rm = document.createElement("button");
+    rm.type = "button";
+    rm.className = "mini-remove";
+    rm.textContent = "Remove";
+    rm.addEventListener("click", () => { card.remove(); contentDirty = true; });
+    head.appendChild(span);
+    head.appendChild(rm);
+    card.appendChild(head);
+    const v = values && typeof values === "object" ? values : {};
+    fields.forEach(([key, label, isArea]) => {
+      const val = key === "title" && !v.title && v.name ? v.name : v[key];
+      card.appendChild(mkField(label, val, "f-" + key, !!isArea));
+    });
+    box.appendChild(card);
+  }
+
+  const defs = {
+    "ed-links": ["Link", [["label", "Label"], ["url", "URL (https://)"]]],
+    "ed-projects": ["Project", [["title", "Title"], ["url", "URL (https://)"], ["description", "Description", true]]],
+    "ed-experience": ["Experience", [["role", "Role"], ["company", "Company"], ["period", "Period"], ["summary", "Summary", true]]],
+    "ed-education": ["Education", [["degree", "Degree"], ["institution", "Institution"], ["period", "Period"]]],
+    "ed-publications": ["Publication", [["title", "Title"], ["venue", "Venue"], ["year", "Year"], ["url", "DOI / PDF URL"]]],
+  };
+
+  function hydrateVisual() {
+    document.getElementById("ed_name").value = siteState.name || "";
+    document.getElementById("ed_headline").value = siteState.headline || "";
+    document.getElementById("ed_location").value = siteState.location || "";
+    document.getElementById("ed_email").value = siteState.email || "";
+    document.getElementById("ed_orcid").value = siteState.orcid_url || "";
+    document.getElementById("ed_bio").value = siteState.bio || "";
+    document.getElementById("ed_skills").value = Array.isArray(siteState.skills) ? siteState.skills.join(", ") : "";
+    document.getElementById("ed_coursework").value = Array.isArray(siteState.coursework) ? siteState.coursework.join(", ") : "";
+    const map = [["ed-links", "links"], ["ed-projects", "projects"], ["ed-experience", "experience"], ["ed-education", "education"], ["ed-publications", "publications"]];
+    map.forEach(([cid, key]) => {
+      document.getElementById(cid).replaceChildren();
+      const items = Array.isArray(siteState[key]) ? siteState[key] : [];
+      items.forEach((item) => {
+        const normalized = key === "education" && typeof item === "string" ? { degree: item } : item;
+        if (normalized && typeof normalized === "object") addRepeatCard(cid, defs[cid][0], defs[cid][1], normalized);
+      });
+    });
+  }
+  hydrateVisual();
+
+  [["add-link-btn", "ed-links"], ["add-project-btn", "ed-projects"], ["add-exp-btn", "ed-experience"], ["add-edu-btn", "ed-education"], ["add-pub-btn", "ed-publications"]].forEach(([bid, cid]) => {
+    document.getElementById(bid).addEventListener("click", () => { addRepeatCard(cid, defs[cid][0], defs[cid][1]); contentDirty = true; });
   });
 
-  document.getElementById("save-inline-btn").addEventListener("click", async () => {
-    const errBox = document.getElementById("inline-error");
-    errBox.style.display = "none";
-    const text = document.getElementById("inline-json").value;
-    const res = await fetch("/preview/{{ portfolio.pk }}/edit/", {
-      method: "POST",
-      headers: { "X-CSRFToken": window.veloce.getCsrfToken(), "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ site_json: text }),
+  function readRepeat(containerId) {
+    const fields = defs[containerId][1];
+    return Array.from(document.querySelectorAll("#" + containerId + " .repeat-item")).map((card) => {
+      const obj = {};
+      fields.forEach(([key]) => { obj[key] = (card.querySelector(".f-" + key) || {}).value || ""; });
+      return obj;
     });
-    const data = await res.json();
-    if (res.ok) {
-      document.getElementById("inline-editor-drawer").classList.remove("is-open");
-      frame.contentWindow.location.reload();
-      window.veloce.showToast("Changes saved.");
-    } else {
-      errBox.textContent = data.error || "Could not save edits.";
+  }
+
+  async function persistSiteJson(payloadText, errId, btnId) {
+    if (inFlight) return;
+    inFlight = true;
+    const btn = document.getElementById(btnId);
+    const errBox = document.getElementById(errId);
+    errBox.style.display = "none";
+    if (btn) btn.disabled = true;
+    try {
+      const { ok, data } = await postJsonForm("/preview/{{ portfolio.pk }}/edit/", { site_json: payloadText });
+      if (ok) {
+        siteState = data.site_json;
+        jsonBox.value = JSON.stringify(siteState, null, 2);
+        contentDirty = false;
+        jsonDirty = false;
+        hydrateVisual();
+        reloadFrame("Changes saved.");
+      } else {
+        errBox.textContent = data.error || "Could not save edits.";
+        errBox.style.display = "block";
+      }
+    } catch (_e) {
+      errBox.textContent = "Network error while saving changes.";
       errBox.style.display = "block";
+    } finally {
+      if (btn) btn.disabled = false;
+      inFlight = false;
     }
+  }
+
+  document.getElementById("save-visual-btn").addEventListener("click", () => {
+    const payload = {
+      name: document.getElementById("ed_name").value,
+      headline: document.getElementById("ed_headline").value,
+      location: document.getElementById("ed_location").value,
+      email: document.getElementById("ed_email").value,
+      orcid_url: document.getElementById("ed_orcid").value,
+      bio: document.getElementById("ed_bio").value,
+      skills: document.getElementById("ed_skills").value.split(",").map((s) => s.trim()).filter(Boolean),
+      coursework: document.getElementById("ed_coursework").value.split(",").map((s) => s.trim()).filter(Boolean),
+      design: siteState.design || { accent: "cobalt", surface: "paper", font_pair: "modern" },
+      links: readRepeat("ed-links"),
+      projects: readRepeat("ed-projects"),
+      experience: readRepeat("ed-experience"),
+      education: readRepeat("ed-education"),
+      publications: readRepeat("ed-publications"),
+    };
+    persistSiteJson(JSON.stringify(payload), "visual-error", "save-visual-btn");
   });
+
+  document.getElementById("save-inline-btn").addEventListener("click", () => {
+    persistSiteJson(jsonBox.value, "inline-error", "save-inline-btn");
+  });
+
+  const regenForm = document.getElementById("regen-form");
+  const regenSubmit = document.getElementById("regen-submit");
+  if (regenForm && regenSubmit) {
+    regenForm.addEventListener("submit", () => { regenSubmit.disabled = true; });
+  }
 })();
 </script>
 {% endblock %}

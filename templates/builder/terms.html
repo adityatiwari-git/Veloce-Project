@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Terms of Use — {{ site_name }}{% endblock %}
 {% block content %}
-<section class="container container-narrow" style="padding:3rem 1rem;">
+<section class="container container-narrow" style="padding-block:3rem 3.5rem;">
   <h1 style="margin:0 0 1rem;">Terms of Use</h1>
   <div class="card">
-    <h2 style="font-size:1.05rem;margin-top:0;">One-time payments</h2>
-    <p style="color:var(--muted);">Plans are one-time UPI payments for 30 or 90 days of hosting on {{ base_domain }}. There is no automatic renewal or recurring debit.</p>
+    <h2 style="font-size:1.05rem;margin-top:0;">Free trial, one-time payments, and refunds</h2>
+    <p style="color:var(--muted);">Registered accounts may claim one {{ plan_trial_days }}-day free trial for a single portfolio. First-time buyers may also receive a one-time intro rate on their first 30-day pass; all renewals and subsequent orders use the regular price. Paid plans are one-time UPI payments for 30, 60, or 120 days of hosting on {{ display_domain }} with no automatic renewal. Once activated, fees are generally non-refundable except for duplicate charges.</p>
     <h2 style="font-size:1.05rem;">Attribution footer</h2>
-    <p style="color:var(--muted);">Live portfolios include a small non-removable "Built with {{ site_name }}" link in the footer.</p>
+    <p style="color:var(--muted);">Live portfolios include a small non-removable &ldquo;Built with {{ site_name }}&rdquo; link in the footer.</p>
     <h2 style="font-size:1.05rem;">Acceptable use and suspension</h2>
-    <p style="color:var(--muted);margin-bottom:0;">Do not publish misleading, unlawful, or abusive content. Subdomains that violate these rules may be suspended immediately and cannot be reactivated without review.</p>
+    <p style="color:var(--muted);margin-bottom:0;">Do not publish misleading, unlawful, infringing, or abusive content. Subdomains that violate these rules may be suspended immediately and cannot be reactivated without review.</p>
   </div>
 </section>
 {% endblock %}

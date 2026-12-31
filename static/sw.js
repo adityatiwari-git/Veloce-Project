@@ -1,15 +1,28 @@
-/* Lightweight service worker: caches static assets and /offline/ only. */
-const CACHE_NAME = "veloce-static-v1";
+/* Static fallback copy of Veloce service worker (root /sw.js is preferred). */
+const CACHE_NAME = "veloce-static-v2";
 const STATIC_ASSETS = [
   "/offline/",
   "/static/css/app.css",
   "/static/js/app.js",
   "/static/manifest.json",
 ];
-const NEVER_CACHE_PREFIXES = ["/auth/", "/dashboard/", "/preview/", "/billing/", "/ops/", "/admin/"];
+const NEVER_CACHE_PREFIXES = [
+  "/auth/",
+  "/dashboard/",
+  "/create/",
+  "/preview/",
+  "/billing/",
+  "/ops/",
+  "/admin/",
+  "/api/",
+  "/health/",
+  "/portfolio/",
+];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)));
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
+  );
   self.skipWaiting();
 });
 

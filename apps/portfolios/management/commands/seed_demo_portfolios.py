@@ -6,8 +6,10 @@ from typing import Any
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
 from django.utils import timezone
 
+from apps.portfolios.builder_views import build_portfolio_live_url
 from apps.portfolios.models import Portfolio
 
 User = get_user_model()
@@ -79,16 +81,19 @@ def _researcher_site_json() -> dict[str, Any]:
 
 
 def _demo_specs() -> list[dict[str, Any]]:
-    """Build status, theme, and payload definitions for all six demo portfolios."""
+    """Build status, theme, design, and payload definitions for all six demo portfolios."""
     now = timezone.now()
     future = now + timedelta(days=30)
+    bento_json = {**_live_site_json(), "design": {"accent": "emerald", "surface": "crisp", "font_pair": "technical"}}
+    editorial_json = {**_live_site_json(), "design": {"accent": "terracotta", "surface": "paper", "font_pair": "editorial"}}
+    researcher_json = {**_researcher_site_json(), "design": {"accent": "burgundy", "surface": "midnight", "font_pair": "modern"}}
     return [
-        {"slug": "demo-live", "theme": Portfolio.Theme.MINIMAL, "status": Portfolio.Status.ACTIVE, "expires_at": future, "site_json": _live_site_json()},
+        {"slug": "demo-live", "theme": Portfolio.Theme.MINIMAL, "status": Portfolio.Status.ACTIVE, "expires_at": future, "site_json": {**_live_site_json(), "design": {"accent": "cobalt", "surface": "paper", "font_pair": "modern"}}},
         {"slug": "demo-expired", "theme": Portfolio.Theme.MINIMAL, "status": Portfolio.Status.EXPIRED, "expires_at": now - timedelta(days=3), "site_json": {"name": "Expired Demo Secret Name", "bio": "Private expired content."}},
         {"slug": "demo-suspended", "theme": Portfolio.Theme.MINIMAL, "status": Portfolio.Status.SUSPENDED, "expires_at": None, "site_json": {"name": "Suspended Demo Secret Name", "bio": "Private suspended content."}},
-        {"slug": "demo-bento", "theme": Portfolio.Theme.BENTO, "status": Portfolio.Status.ACTIVE, "expires_at": future, "site_json": _live_site_json()},
-        {"slug": "demo-editorial", "theme": Portfolio.Theme.EDITORIAL, "status": Portfolio.Status.ACTIVE, "expires_at": future, "site_json": _live_site_json()},
-        {"slug": "demo-researcher", "theme": Portfolio.Theme.RESEARCHER, "status": Portfolio.Status.ACTIVE, "expires_at": future, "site_json": _researcher_site_json()},
+        {"slug": "demo-bento", "theme": Portfolio.Theme.BENTO, "status": Portfolio.Status.ACTIVE, "expires_at": future, "site_json": bento_json},
+        {"slug": "demo-editorial", "theme": Portfolio.Theme.EDITORIAL, "status": Portfolio.Status.ACTIVE, "expires_at": future, "site_json": editorial_json},
+        {"slug": "demo-researcher", "theme": Portfolio.Theme.RESEARCHER, "status": Portfolio.Status.ACTIVE, "expires_at": future, "site_json": researcher_json},
     ]
 
 
@@ -110,20 +115,25 @@ class Command(BaseCommand):
     help = "Seed demo portfolios (DEBUG only)."
 
     def handle(self, *args: Any, **options: Any) -> None:
-        """Create or update demo portfolios when running with DEBUG=True."""
+        """Create or update demo portfolios atomically when DEBUG=True."""
         if not settings.DEBUG:
             raise CommandError("seed_demo_portfolios can only run when DEBUG=True.")
         owner = _get_or_create_demo_owner()
-        for spec in _demo_specs():
-            slug = spec["slug"]
-            Portfolio.objects.update_or_create(
-                slug=slug,
-                defaults={
-                    "owner": owner,
-                    "status": spec["status"],
-                    "theme": spec["theme"],
-                    "expires_at": spec["expires_at"],
-                    "site_json": spec["site_json"],
-                },
-            )
-            self.stdout.write(f"Seeded {slug} ({spec['status']}/{spec['theme']}): http://{slug}.{settings.BASE_DOMAIN}:8000/")
+        with transaction.atomic():
+            for spec in _demo_specs():
+                slug = spec["slug"]
+                Portfolio.objects.update_or_create(
+                    slug=slug,
+                    defaults={
+                        "owner": owner,
+                        "status": spec["status"],
+                        "theme": spec["theme"],
+                        "vibe_prompt": "",
+                        "generation_count": 0,
+                        "expires_at": spec["expires_at"],
+                        "site_json": spec["site_json"],
+                    },
+                )
+                self.stdout.write(
+                    f"Seeded {slug} ({spec['status']}/{spec['theme']}): {build_portfolio_live_url(slug)}"
+                )

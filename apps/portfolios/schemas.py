@@ -2,23 +2,31 @@
 
 import re
 from typing import Any
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from apps.portfolios.services import filter_https_url
 
-_HTML_TAG_RE = re.compile(r"<[^>]*>")
-_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_SCRIPT_STYLE_RE = re.compile(r"<(?:script|style)\b[^>]*>.*?(?:</(?:script|style)\s*>|\Z)", re.I | re.S)
+_HTML_TAG_RE = re.compile(r"</?[a-zA-Z!][^>]*>?")
+_UNSAFE_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
 _WHITESPACE_RE = re.compile(r"\s+")
+_ORCID_PATH_RE = re.compile(r"\A/\d{4}-\d{4}-\d{4}-\d{3}[\dX]\Z", re.I)
 
 
 def clean_text(value: Any, max_len: int) -> str:
-    """Strip HTML tags, control characters, and extra whitespace with a length cap."""
-    if value is None:
+    """Strip script/style blocks, HTML tags, control/BiDi chars, and extra spaces."""
+    if value is None or isinstance(value, (dict, list, bool)):
         return ""
     text = str(value)
-    text = _HTML_TAG_RE.sub("", text)
-    text = _CONTROL_CHAR_RE.sub("", text)
+    text = _SCRIPT_STYLE_RE.sub(" ", text)
+    for _ in range(3):
+        stripped = _HTML_TAG_RE.sub("", text)
+        if stripped == text:
+            break
+        text = stripped
+    text = _UNSAFE_CHARS_RE.sub("", text)
     text = _WHITESPACE_RE.sub(" ", text).strip()
     return text[:max_len]
 
@@ -26,6 +34,18 @@ def clean_text(value: Any, max_len: int) -> str:
 def _clean_https_url(value: Any) -> str:
     """Validate an external URL via the shared https-only filter."""
     return filter_https_url(value) or ""
+
+
+def _clean_orcid_url(value: Any) -> str:
+    """Accept only valid https://orcid.org/0000-0000-0000-000X links."""
+    url = filter_https_url(value)
+    if not url:
+        return ""
+    parsed = urlsplit(url)
+    host = (parsed.hostname or "").lower()
+    if host not in {"orcid.org", "www.orcid.org"} or not _ORCID_PATH_RE.match(parsed.path.rstrip("/")):
+        return ""
+    return url
 
 
 def _clean_string_list(values: Any, max_items: int, max_len: int) -> list[str]:
@@ -43,6 +63,11 @@ def _clean_string_list(values: Any, max_items: int, max_len: int) -> list[str]:
         if len(result) >= max_items:
             break
     return result
+
+
+def _coerce_dict_list(value: Any, max_items: int) -> list[Any]:
+    """Guard collection validators against non-list JSON inputs and cap length."""
+    return value[:max_items] if isinstance(value, list) else []
 
 
 class LinkItem(BaseModel):
@@ -96,7 +121,7 @@ class ExperienceItem(BaseModel):
 
 
 class ProjectItem(BaseModel):
-    """Single portfolio project entry matching Minimal theme keys."""
+    """Single portfolio project entry matching theme keys."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -198,6 +223,24 @@ class PublicationItem(BaseModel):
         return _clean_https_url(value)
 
 
+class DesignOptions(BaseModel):
+    """Allowlisted theme color, surface mood, and font pairing keys."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    accent: str = "cobalt"
+    surface: str = "paper"
+    font_pair: str = "modern"
+
+    @model_validator(mode="before")
+    @classmethod
+    def coerce_to_allowlist(cls, data: Any) -> dict[str, str]:
+        """Map any unknown or empty preset key back to a safe allowlisted default."""
+        from apps.portfolios.design_tokens import sanitize_design_options
+
+        return sanitize_design_options(data)
+
+
 class SiteConfig(BaseModel):
     """Structured portfolio payload rendered inside hand-crafted Django themes."""
 
@@ -209,6 +252,7 @@ class SiteConfig(BaseModel):
     email: str = ""
     bio: str = ""
     orcid_url: str = ""
+    design: DesignOptions = Field(default_factory=DesignOptions)
     links: list[LinkItem] = Field(default_factory=list)
     experience: list[ExperienceItem] = Field(default_factory=list)
     projects: list[ProjectItem] = Field(default_factory=list)
@@ -233,7 +277,8 @@ class SiteConfig(BaseModel):
     @classmethod
     def sanitize_email(cls, value: Any) -> str:
         """Clean and cap display email text."""
-        return clean_text(value, 120)
+        text = clean_text(value, 120)
+        return text if not text or ("@" in text and " " not in text) else ""
 
     @field_validator("bio", mode="before")
     @classmethod
@@ -244,8 +289,20 @@ class SiteConfig(BaseModel):
     @field_validator("orcid_url", mode="before")
     @classmethod
     def sanitize_orcid(cls, value: Any) -> str:
-        """Allow only https ORCID URLs."""
-        return _clean_https_url(value)
+        """Allow only verified https://orcid.org profile links."""
+        return _clean_orcid_url(value)
+
+    @field_validator("links", "education", mode="before")
+    @classmethod
+    def guard_small_lists(cls, value: Any) -> list[Any]:
+        """Coerce links and education fields safely to bounded lists."""
+        return _coerce_dict_list(value, max_items=30)
+
+    @field_validator("experience", "projects", "publications", mode="before")
+    @classmethod
+    def guard_section_lists(cls, value: Any) -> list[Any]:
+        """Coerce repeating section fields safely to bounded lists."""
+        return _coerce_dict_list(value, max_items=40)
 
     @field_validator("skills", mode="before")
     @classmethod

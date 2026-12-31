@@ -1,67 +1,95 @@
 {% extends "base.html" %}
 {% block title %}Dashboard — {{ site_name }}{% endblock %}
 {% block content %}
-<section class="container" style="padding:2.5rem 1rem;">
+<section class="container" style="padding-block:2.5rem 3.5rem;">
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1.5rem;">
     <div>
-      <h1 style="margin:0;font-size:1.75rem;">Your portfolios</h1>
-      <p style="margin:0.2rem 0 0;color:var(--muted);font-size:0.94rem;">Manage drafts, previews, renewals, and live links.</p>
+      <h1 style="margin:0;font-family:var(--font-serif);font-weight:400;font-size:2.35rem;">Your portfolios</h1>
+      <p style="margin:0.15rem 0 0;color:var(--muted);font-size:0.95rem;">Manage drafts, live links, styling, and renewals in one place.</p>
     </div>
-    <a href="/create/" class="btn btn-primary">New portfolio</a>
+    {% if can_create %}
+      <a href="/create/" class="btn btn-primary">New portfolio</a>
+    {% endif %}
+  </div>
+
+  {% if trial_used and not has_paid %}
+    <div class="alert alert-info" role="status">Your {{ plan_trial_days }}-day free trial has been claimed. Upgrade to a 30, 60, or 120-day pass to keep your link live or create additional portfolios.</div>
+  {% elif not can_create and not has_paid %}
+    <div class="alert alert-info" role="status">Your free account includes 1 portfolio. Start your {{ plan_trial_days }}-day free trial or choose a paid plan to create more.</div>
+  {% endif %}
+  {% if is_local_domain_alias %}
+    <p class="field-hint" style="margin:-0.5rem 0 1rem;">Local dev note: clickable preview links route through <code>*.{{ base_domain }}:8000</code> until your real domain is attached at launch.</p>
+  {% endif %}
+
+  <div class="stat-row">
+    <div class="stat-card"><span>Total</span><strong>{{ stats.total|default:0 }}</strong></div>
+    <div class="stat-card"><span>Live</span><strong style="color:var(--live);">{{ stats.live|default:0 }}</strong></div>
+    <div class="stat-card"><span>Drafts</span><strong style="color:var(--draft);">{{ stats.draft|default:0 }}</strong></div>
+    <div class="stat-card"><span>Expired</span><strong style="color:var(--expired);">{{ stats.expired|default:0 }}</strong></div>
+    {% if stats.suspended %}
+      <div class="stat-card"><span>Suspended</span><strong style="color:var(--suspended);">{{ stats.suspended }}</strong></div>
+    {% endif %}
   </div>
 
   {% if cards %}
-    <div class="tabs" role="tablist" aria-label="Filter portfolios">
-      <button type="button" class="tab-btn is-active" data-filter="all">All</button>
-      <button type="button" class="tab-btn" data-filter="live">Live</button>
-      <button type="button" class="tab-btn" data-filter="draft">Drafts</button>
-      <button type="button" class="tab-btn" data-filter="expired">Expired</button>
+    <div class="tabs" role="group" aria-label="Filter portfolios">
+      <button type="button" class="tab-btn is-active" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" class="tab-btn" data-filter="live" aria-pressed="false">Live</button>
+      <button type="button" class="tab-btn" data-filter="draft" aria-pressed="false">Drafts</button>
+      <button type="button" class="tab-btn" data-filter="expired" aria-pressed="false">Expired</button>
+      {% if stats.suspended %}
+        <button type="button" class="tab-btn" data-filter="suspended" aria-pressed="false">Suspended</button>
+      {% endif %}
     </div>
 
     <div class="grid grid-2">
       {% for card in cards %}
-        <article class="card card-hover" data-portfolio-card data-status="{{ card.state_key }}">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;">
-            <div>
-              <h2 style="margin:0;font-size:1.12rem;">{{ card.portfolio.slug }}.{{ base_domain }}</h2>
-              <p class="field-hint" style="margin:0.2rem 0 0;">
-                Theme: {{ card.portfolio.get_theme_display }}
-                {% if card.state_key == 'live' %} &middot; {{ card.days_left }} day{{ card.days_left|pluralize }} left{% endif %}
-              </p>
+        <article class="card card-hover portfolio-card" data-portfolio-card data-status="{{ card.state_key }}">
+          <div class="portfolio-accent-bar is-{{ card.state_key }}"></div>
+          <div class="portfolio-card-body">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;flex-wrap:wrap;">
+              <div style="min-width:0;">
+                <h2 class="code-wrap" style="margin:0;font-size:1.05rem;font-family:var(--font-mono);font-weight:500;">{{ card.portfolio.slug }}.{{ display_domain }}</h2>
+                <p class="field-hint" style="margin:0.25rem 0 0;">
+                  {{ card.portfolio.get_theme_display }} theme
+                  {% if card.state_key == 'live' %} &middot; {{ card.days_left }} day{{ card.days_left|pluralize }} left{% endif %}
+                </p>
+              </div>
+              <span class="pill pill-{{ card.state_key }}">{{ card.state_label }}</span>
             </div>
-            <span class="pill pill-{{ card.state_key }}">{{ card.state_label }}</span>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:1.25rem;">
-            <a href="/preview/{{ card.portfolio.pk }}/" class="btn btn-secondary btn-sm">Edit preview</a>
-            {% if card.state_key == 'live' %}
-              <a href="{{ card.live_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Open live</a>
-              <button type="button" class="btn btn-secondary btn-sm" data-copy-text="{{ card.live_url }}">Copy link</button>
-              <a href="/billing/checkout/{{ card.portfolio.pk }}/" class="btn btn-primary btn-sm">Renew</a>
-            {% elif card.state_key == 'suspended' %}
-              <span class="field-hint" style="align-self:center;margin:0;">Suspended</span>
-            {% else %}
-              <a href="/billing/checkout/{{ card.portfolio.pk }}/" class="btn btn-primary btn-sm">
-                {% if card.state_key == 'draft' %}Go live{% else %}Renew{% endif %}
-              </a>
-            {% endif %}
-            <button type="button" class="btn btn-danger btn-sm" data-open-overlay="delete-modal" data-delete-url="/portfolio/{{ card.portfolio.pk }}/delete/">Delete</button>
+            <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:1.25rem;">
+              <a href="/preview/{{ card.portfolio.pk }}/" class="btn btn-secondary btn-sm" aria-label="Edit {{ card.portfolio.slug }} in studio">Studio editor</a>
+              {% if card.state_key == 'live' %}
+                <a href="{{ card.live_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" aria-label="Open live site for {{ card.portfolio.slug }}">Open live</a>
+                <button type="button" class="btn btn-secondary btn-sm" data-copy-text="{{ card.live_url }}" aria-label="Copy link for {{ card.portfolio.slug }}">Copy link</button>
+                <a href="/billing/checkout/{{ card.portfolio.pk }}/" class="btn btn-primary btn-sm" aria-label="Renew {{ card.portfolio.slug }}">Renew</a>
+              {% elif card.state_key == 'suspended' %}
+                <span class="field-hint" style="align-self:center;margin:0;">Suspended</span>
+              {% else %}
+                <a href="/billing/checkout/{{ card.portfolio.pk }}/" class="btn btn-primary btn-sm" aria-label="{% if card.state_key == 'draft' %}Publish{% else %}Renew{% endif %} {{ card.portfolio.slug }}">
+                  {% if card.state_key == 'draft' %}Publish live{% else %}Renew{% endif %}
+                </a>
+              {% endif %}
+              <button type="button" class="btn btn-danger btn-sm" data-open-overlay="delete-modal" data-delete-url="/portfolio/{{ card.portfolio.pk }}/delete/" data-delete-slug="{{ card.portfolio.slug }}" aria-label="Delete {{ card.portfolio.slug }}">Delete</button>
+            </div>
           </div>
         </article>
       {% endfor %}
     </div>
+    <p id="filter-empty-state" class="field-hint" style="margin-top:1.5rem;text-align:center;" hidden>No portfolios match this filter yet.</p>
   {% else %}
-    <div class="card" style="text-align:center;padding:3rem 1.5rem;">
-      <h2 style="margin:0 0 0.4rem;font-size:1.2rem;">No portfolios yet</h2>
-      <p style="margin:0 0 1.25rem;color:var(--muted);">Upload a PDF resume or enter your details manually to build your first preview.</p>
-      <a href="/create/" class="btn btn-primary">Create your first portfolio</a>
+    <div class="card card-raised" style="text-align:center;padding:3.5rem 1.5rem;">
+      <h2 style="margin:0 0 0.45rem;font-family:var(--font-serif);font-weight:400;font-size:1.85rem;">No portfolios yet</h2>
+      <p style="margin:0 0 1.4rem;color:var(--muted);">Upload a PDF resume or enter your details manually to customize your first link.</p>
+      <a href="/create/" class="btn btn-primary btn-lg">Create your first portfolio</a>
     </div>
   {% endif %}
 </section>
 
 <div id="delete-modal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="delete-title">
   <div class="modal-panel">
-    <h2 id="delete-title" style="margin:0 0 0.5rem;font-size:1.2rem;">Delete portfolio?</h2>
-    <p style="margin:0 0 1.25rem;color:var(--muted);font-size:0.94rem;">This removes the draft. Portfolios with payment receipts are kept automatically for billing records.</p>
+    <h2 id="delete-title" style="margin:0 0 0.5rem;font-size:1.25rem;">Delete <span data-delete-slug-label>portfolio</span>?</h2>
+    <p style="margin:0 0 1.35rem;color:var(--muted);font-size:0.94rem;">This removes the draft permanently. Portfolios with billing orders attached are preserved for accounting.</p>
     <form method="post" action="">
       {% csrf_token %}
       <div style="display:flex;justify-content:flex-end;gap:0.6rem;">

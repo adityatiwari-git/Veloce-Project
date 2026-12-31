@@ -1,21 +1,31 @@
 """Builder, landing, dashboard, and private preview views."""
 
 import json
+import math
 from typing import Any
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from pydantic import ValidationError as PydanticValidationError
 
 from apps.portfolios.ai_service import PortfolioGenerationError, build_manual_site_config
 from apps.portfolios.analytics import record_event, record_referral_click
+from apps.portfolios.auth_views import capture_ref
+from apps.portfolios.design_tokens import (
+    ACCENT_PRESETS,
+    FONT_PRESETS,
+    SURFACE_PRESETS,
+    sanitize_design_options,
+)
 from apps.portfolios.models import Portfolio, normalize_slug, validate_portfolio_slug
 from apps.portfolios.rate_limit import get_client_key, is_rate_limited, rate_limit_response
 from apps.portfolios.schemas import SiteConfig
@@ -35,20 +45,19 @@ def build_portfolio_live_url(slug: str) -> str:
     return f"https://{slug}.{settings.BASE_DOMAIN}/"
 
 
-def _portfolio_card_meta(portfolio: Portfolio) -> dict[str, Any]:
+def _portfolio_card_meta(portfolio: Portfolio, now: Any) -> dict[str, Any]:
     """Build display metadata for a portfolio card on the owner dashboard."""
-    now = timezone.now()
     if portfolio.status == Portfolio.Status.SUSPENDED:
         state_key, state_label = "suspended", "Suspended"
-    elif portfolio.is_live:
+    elif portfolio.status == Portfolio.Status.ACTIVE and portfolio.expires_at is not None and portfolio.expires_at > now:
         state_key, state_label = "live", "Live"
     elif portfolio.status == Portfolio.Status.DRAFT:
         state_key, state_label = "draft", "Draft"
     else:
         state_key, state_label = "expired", "Expired"
     days_left = 0
-    if portfolio.expires_at and portfolio.expires_at > now and portfolio.status == Portfolio.Status.ACTIVE:
-        days_left = max(1, (portfolio.expires_at - now).days)
+    if state_key == "live" and portfolio.expires_at is not None:
+        days_left = max(1, math.ceil((portfolio.expires_at - now).total_seconds() / 86400))
     return {
         "portfolio": portfolio,
         "state_key": state_key,
@@ -70,10 +79,9 @@ def _demo_example_links() -> list[dict[str, str]]:
 
 @require_GET
 def landing_view(request: HttpRequest) -> HttpResponse:
-    """Render the main landing page and save any referral slug to the session."""
-    ref = (request.GET.get("ref") or "").strip().lower()
-    if ref and len(ref) <= 30:
-        request.session["referred_by_slug"] = ref
+    """Render the main landing page and save any valid referral slug to the session."""
+    ref = capture_ref(request)
+    if ref:
         record_referral_click(ref, request.path)
     record_event("landing_viewed", user=request.user)
     return render(request, "builder/landing.html", {"examples": _demo_example_links()})
@@ -93,13 +101,18 @@ def terms_view(request: HttpRequest) -> HttpResponse:
 
 @require_GET
 def offline_view(request: HttpRequest) -> HttpResponse:
-    """Render the lightweight offline fallback page for PWA support."""
+    """Render the standalone offline fallback page for PWA support."""
     return render(request, "builder/offline.html")
 
 
 @require_GET
 def check_slug_api(request: HttpRequest) -> JsonResponse:
-    """Check subdomain slug format and availability with cache rate limiting."""
+    """Check subdomain slug availability for signed-in users only."""
+    if not request.user.is_authenticated:
+        return JsonResponse(
+            {"available": False, "message": "Please sign in to check subdomain availability."},
+            status=401,
+        )
     if is_rate_limited("slug", get_client_key(request), limit=40, window_seconds=60):
         return JsonResponse({"available": False, "message": "Slow down and try again shortly."}, status=429)
     slug = normalize_slug(request.GET.get("slug", ""))
@@ -107,10 +120,10 @@ def check_slug_api(request: HttpRequest) -> JsonResponse:
         validate_portfolio_slug(slug)
     except ValidationError as exc:
         return JsonResponse({"available": False, "message": exc.messages[0]})
-    exists = Portfolio.objects.filter(slug=slug).exists()
-    if exists:
+    if Portfolio.objects.filter(slug=slug).exists():
         return JsonResponse({"available": False, "message": f"{slug} is already taken."})
-    return JsonResponse({"available": True, "message": f"{slug}.{settings.BASE_DOMAIN} is available."})
+    display = getattr(settings, "DISPLAY_DOMAIN", settings.BASE_DOMAIN)
+    return JsonResponse({"available": True, "message": f"{slug}.{display} is available."})
 
 
 def _parse_manual_payload(post: Any) -> dict[str, Any]:
@@ -134,50 +147,54 @@ def _parse_manual_payload(post: Any) -> dict[str, Any]:
         "email": post.get("manual_email", ""),
         "bio": post.get("manual_bio", ""),
         "skills": post.get("manual_skills", ""),
+        "design": sanitize_design_options(
+            {"accent": post.get("accent"), "surface": post.get("surface"), "font_pair": post.get("font_pair")}
+        ),
         "links": links,
         "projects": projects,
     }
 
 
-def _handle_create_post(request: HttpRequest) -> tuple[Portfolio | None, str]:
-    """Validate slug, theme, and PDF or manual payload to create a DRAFT portfolio."""
-    slug = normalize_slug(request.POST.get("slug", ""))
-    theme = request.POST.get("theme", Portfolio.Theme.MINIMAL)
-    vibe = sanitize_vibe_prompt(request.POST.get("vibe_prompt", ""))
-    mode = request.POST.get("mode", "pdf")
+def _create_manual_draft(request: HttpRequest, slug: str, theme: str, vibe: str) -> tuple[Portfolio | None, str]:
+    """Validate and save a manually entered draft portfolio."""
+    if not (request.POST.get("manual_name") or "").strip():
+        return None, "Please enter your name for your portfolio."
+    cfg = build_manual_site_config(_parse_manual_payload(request.POST))
     try:
-        validate_portfolio_slug(slug)
-    except ValidationError as exc:
-        return None, exc.messages[0]
-    if Portfolio.objects.filter(slug=slug).exists():
-        return None, f"{slug} is already taken."
-    if theme not in Portfolio.Theme.values:
-        return None, "Please pick a valid theme."
-    return _create_draft_by_mode(request, slug, theme, vibe, mode)
-
-
-def _create_draft_by_mode(
-    request: HttpRequest, slug: str, theme: str, vibe: str, mode: str
-) -> tuple[Portfolio | None, str]:
-    """Create the portfolio draft using either manual input or PDF extraction."""
-    if mode == "manual":
-        config = build_manual_site_config(_parse_manual_payload(request.POST))
         portfolio = Portfolio.objects.create(
-            owner=request.user, slug=slug, theme=theme, vibe_prompt=vibe,
-            site_json=config.model_dump(), status=Portfolio.Status.DRAFT,
+            owner=request.user,
+            slug=slug,
+            theme=theme,
+            vibe_prompt=vibe,
+            site_json=cfg.model_dump(),
+            status=Portfolio.Status.DRAFT,
         )
-        record_event("portfolio_created", user=request.user, portfolio=portfolio, metadata={"mode": "manual"})
-        return portfolio, ""
-    if is_rate_limited("ai", get_client_key(request), limit=6, window_seconds=60):
-        return None, "Too many generation attempts. Wait a minute and try again."
+    except IntegrityError:
+        return None, f"{slug} is already taken."
+    record_event("portfolio_created", user=request.user, portfolio=portfolio, metadata={"mode": "manual"})
+    return portfolio, ""
+
+
+def _create_pdf_draft(request: HttpRequest, slug: str, theme: str, vibe: str) -> tuple[Portfolio | None, str]:
+    """Validate PDF first, reserve slug safely, run Gemini, and persist design choices."""
     try:
         pdf_bytes = validate_pdf_upload(request.FILES.get("resume_pdf"))
     except ValidationError as exc:
         return None, exc.messages[0]
-    portfolio = Portfolio.objects.create(
-        owner=request.user, slug=slug, theme=theme, vibe_prompt=vibe,
-        status=Portfolio.Status.DRAFT,
-    )
+    if is_rate_limited("ai", get_client_key(request), limit=6, window_seconds=60):
+        return None, "Too many generation attempts. Wait a minute and try again."
+    chosen_design = sanitize_design_options({k: request.POST.get(k) for k in ("accent", "surface", "font_pair")})
+    try:
+        portfolio = Portfolio.objects.create(
+            owner=request.user,
+            slug=slug,
+            theme=theme,
+            vibe_prompt=vibe,
+            site_json={"design": chosen_design},
+            status=Portfolio.Status.DRAFT,
+        )
+    except IntegrityError:
+        return None, f"{slug} is already taken."
     try:
         generate_and_save_portfolio_config(portfolio.pk, pdf_bytes, vibe)
     except (PortfolioGenerationError, GenerationLimitError) as exc:
@@ -187,19 +204,65 @@ def _create_draft_by_mode(
     return portfolio, ""
 
 
+def _handle_create_post(request: HttpRequest) -> tuple[Portfolio | None, str]:
+    """Validate slug, theme, and mode before creating a DRAFT portfolio."""
+    slug = normalize_slug(request.POST.get("slug", ""))
+    theme = (request.POST.get("theme") or Portfolio.Theme.MINIMAL).strip().lower()
+    vibe = sanitize_vibe_prompt(request.POST.get("vibe_prompt", ""))
+    mode = (request.POST.get("mode") or "pdf").strip().lower()
+    try:
+        validate_portfolio_slug(slug)
+    except ValidationError as exc:
+        return None, exc.messages[0]
+    if Portfolio.objects.filter(slug=slug).exists():
+        return None, f"{slug} is already taken."
+    if theme not in Portfolio.Theme.values:
+        return None, "Please pick a valid theme."
+    if mode not in {"pdf", "manual"}:
+        return None, "Please select PDF upload or Manual entry."
+    if mode == "manual":
+        return _create_manual_draft(request, slug, theme, vibe)
+    return _create_pdf_draft(request, slug, theme, vibe)
+
+
+def _posted_create_state(post: Any) -> dict[str, Any]:
+    """Normalize re-rendered form state so invalid preset values never stick."""
+    state = {key: post.get(key, "") for key in post.keys()}
+    design = sanitize_design_options({"accent": post.get("accent"), "surface": post.get("surface"), "font_pair": post.get("font_pair")})
+    state.update(design)
+    theme = (post.get("theme") or Portfolio.Theme.MINIMAL).strip().lower()
+    state["theme"] = theme if theme in Portfolio.Theme.values else Portfolio.Theme.MINIMAL
+    mode = (post.get("mode") or "pdf").strip().lower()
+    state["mode"] = mode if mode in {"pdf", "manual"} else "pdf"
+    return state
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def create_portfolio_view(request: HttpRequest) -> HttpResponse:
-    """Render the portfolio builder form and handle PDF or manual draft creation."""
+    """Render the portfolio builder form, enforcing one build on the free tier."""
+    from apps.billing.services import can_create_portfolio
+
+    if not can_create_portfolio(request.user):
+        messages.info(request, "Your free account includes 1 portfolio. Choose a paid plan to create more.")
+        existing = Portfolio.objects.filter(owner=request.user).order_by("-updated_at").first()
+        if existing is not None and existing.status != Portfolio.Status.SUSPENDED:
+            return redirect("billing_checkout", portfolio_id=existing.pk)
+        return redirect("dashboard")
     error = ""
+    posted: dict[str, Any] = {}
     if request.method == "POST":
         portfolio, error = _handle_create_post(request)
         if portfolio is not None:
-            return redirect(f"/preview/{portfolio.pk}/")
+            return redirect("preview", portfolio_id=portfolio.pk)
+        posted = _posted_create_state(request.POST)
     context = {
         "themes": Portfolio.Theme.choices,
+        "accent_presets": ACCENT_PRESETS,
+        "surface_presets": SURFACE_PRESETS,
+        "font_presets": FONT_PRESETS,
         "error": error,
-        "posted": request.POST if request.method == "POST" else {},
+        "posted": posted,
         "vibe_chips": ["Software intern", "Research & bioinformatics", "Campus placement"],
     }
     return render(request, "builder/create.html", context)
@@ -208,10 +271,27 @@ def create_portfolio_view(request: HttpRequest) -> HttpResponse:
 @login_required
 @require_GET
 def dashboard_view(request: HttpRequest) -> HttpResponse:
-    """Display the signed-in owner's portfolios with filter tabs and actions."""
+    """Display the signed-in owner's portfolios, summary counts, and trial status."""
+    from apps.billing.services import can_create_portfolio, has_paid_order, has_used_free_trial
+
+    now = timezone.now()
     portfolios = Portfolio.objects.filter(owner=request.user).order_by("-updated_at")
-    cards = [_portfolio_card_meta(item) for item in portfolios]
-    return render(request, "builder/dashboard.html", {"cards": cards})
+    cards = [_portfolio_card_meta(item, now) for item in portfolios]
+    stats = {
+        "total": len(cards),
+        "live": sum(1 for c in cards if c["state_key"] == "live"),
+        "draft": sum(1 for c in cards if c["state_key"] == "draft"),
+        "expired": sum(1 for c in cards if c["state_key"] == "expired"),
+        "suspended": sum(1 for c in cards if c["state_key"] == "suspended"),
+    }
+    ctx = {
+        "cards": cards,
+        "stats": stats,
+        "trial_used": has_used_free_trial(request.user),
+        "has_paid": has_paid_order(request.user),
+        "can_create": can_create_portfolio(request.user),
+    }
+    return render(request, "builder/dashboard.html", ctx)
 
 
 @login_required
@@ -223,43 +303,50 @@ def delete_portfolio_view(request: HttpRequest, portfolio_id: int) -> HttpRespon
         portfolio.delete()
         messages.success(request, f"Deleted {portfolio.slug}.")
     except ProtectedError:
-        messages.error(
-            request,
-            "This portfolio has payment receipts attached and cannot be deleted.",
-        )
-    return redirect("/dashboard/")
+        messages.error(request, "This portfolio has billing orders attached and cannot be deleted.")
+    return redirect("dashboard")
 
 
 @login_required
 @require_GET
 def preview_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
-    """Render the private owner-only preview workspace and inline editor."""
+    """Render the private owner-only studio preview and visual form editor."""
+    from apps.billing.services import has_used_free_trial
+
     portfolio = get_object_or_404(Portfolio, pk=portfolio_id, owner=request.user)
     record_event("preview_viewed", user=request.user, portfolio=portfolio)
     remaining = max(0, settings.MAX_FREE_GENERATIONS - portfolio.generation_count)
+    safe_site = sanitize_site_data(portfolio.site_json)
+    editor_payload = {k: v for k, v in safe_site.items() if k not in {"design_vars", "display_name", "initial"}}
+    trial_eligible = not has_used_free_trial(request.user) and not portfolio.is_live and portfolio.status != Portfolio.Status.SUSPENDED
     context = {
         "portfolio": portfolio,
         "themes": Portfolio.Theme.choices,
-        "site_json_text": json.dumps(portfolio.site_json or {}, indent=2),
+        "accent_presets": ACCENT_PRESETS,
+        "surface_presets": SURFACE_PRESETS,
+        "font_presets": FONT_PRESETS,
+        "current_design": safe_site["design"],
+        "site_json_text": json.dumps(editor_payload, indent=2, ensure_ascii=False),
         "generations_remaining": remaining,
         "live_url": build_portfolio_live_url(portfolio.slug),
+        "trial_eligible": trial_eligible,
     }
     return render(request, "builder/preview.html", context)
 
 
 @login_required
 @require_GET
+@xframe_options_sameorigin
 def preview_render_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
-    """Render the isolated iframe preview using the portfolio's active theme."""
+    """Render the isolated same-origin iframe preview using the active theme."""
     portfolio = get_object_or_404(Portfolio, pk=portfolio_id, owner=request.user)
-    template = get_theme_template(portfolio.theme)
     context = {
         "portfolio": portfolio,
         "site": sanitize_site_data(portfolio.site_json),
         "site_name": settings.SITE_NAME,
         "main_site_url": settings.MAIN_SITE_URL,
     }
-    return render(request, template, context)
+    return render(request, get_theme_template(portfolio.theme), context)
 
 
 @login_required
@@ -276,38 +363,90 @@ def switch_theme_view(request: HttpRequest, portfolio_id: int) -> JsonResponse:
     return JsonResponse({"ok": True, "theme": theme})
 
 
+def _merge_design_post(existing: dict[str, Any], post: Any) -> dict[str, str]:
+    """Merge only valid allowlisted design keys from POST into existing choices."""
+    current = sanitize_design_options(existing.get("design"))
+    valid_maps = {"accent": ACCENT_PRESETS, "surface": SURFACE_PRESETS, "font_pair": FONT_PRESETS}
+    for key, allowed in valid_maps.items():
+        candidate = (post.get(key) or "").strip().lower()
+        if candidate in allowed:
+            current[key] = candidate
+    return current
+
+
+@login_required
+@require_POST
+def update_design_view(request: HttpRequest, portfolio_id: int) -> JsonResponse:
+    """Atomically persist allowlisted accent, surface, font pairing, and theme choices."""
+    theme = (request.POST.get("theme") or "").strip().lower()
+    if theme and theme not in Portfolio.Theme.values:
+        return JsonResponse({"ok": False, "error": "Invalid theme choice."}, status=400)
+    with transaction.atomic():
+        portfolio = get_object_or_404(
+            Portfolio.objects.select_for_update(), pk=portfolio_id, owner=request.user
+        )
+        current = dict(portfolio.site_json or {})
+        design = _merge_design_post(current, request.POST)
+        current["design"] = design
+        portfolio.site_json = current
+        fields = ["site_json", "updated_at"]
+        if theme:
+            portfolio.theme = theme
+            fields.append("theme")
+        portfolio.save(update_fields=fields)
+    record_event("theme_switched", user=request.user, portfolio=portfolio, metadata={"design": design})
+    return JsonResponse({"ok": True, "design": design, "theme": portfolio.theme})
+
+
 @login_required
 @require_POST
 def edit_inline_view(request: HttpRequest, portfolio_id: int) -> JsonResponse:
-    """Re-validate inline JSON edits through SiteConfig before persisting."""
-    portfolio = get_object_or_404(Portfolio, pk=portfolio_id, owner=request.user)
+    """Re-validate inline JSON edits through SiteConfig while preserving design choices."""
     raw = request.POST.get("site_json", "")
     try:
         parsed = json.loads(raw)
+        if not isinstance(parsed, dict):
+            raise ValueError("Top-level JSON must be an object.")
         config = SiteConfig.model_validate(parsed)
-    except (json.JSONDecodeError, PydanticValidationError):
+    except (json.JSONDecodeError, ValueError, PydanticValidationError):
         return JsonResponse(
             {"ok": False, "error": "Please provide valid portfolio JSON matching the allowed fields."},
             status=400,
         )
-    portfolio.site_json = config.model_dump()
-    portfolio.save(update_fields=["site_json", "updated_at"])
+    with transaction.atomic():
+        portfolio = get_object_or_404(
+            Portfolio.objects.select_for_update(), pk=portfolio_id, owner=request.user
+        )
+        payload = config.model_dump()
+        if "design" not in parsed:
+            payload["design"] = sanitize_design_options((portfolio.site_json or {}).get("design"))
+        portfolio.site_json = payload
+        portfolio.save(update_fields=["site_json", "updated_at"])
     return JsonResponse({"ok": True, "site_json": portfolio.site_json})
 
 
 @login_required
 @require_POST
 def regenerate_portfolio_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
-    """Regenerate a draft portfolio from a newly uploaded PDF within the free cap."""
+    """Regenerate a draft portfolio from a new PDF after checking limits and validity."""
     portfolio = get_object_or_404(Portfolio, pk=portfolio_id, owner=request.user)
+    if portfolio.status == Portfolio.Status.SUSPENDED:
+        messages.error(request, "Suspended portfolios cannot be regenerated.")
+        return redirect("preview", portfolio_id=portfolio.pk)
+    if portfolio.generation_count >= settings.MAX_FREE_GENERATIONS:
+        messages.error(request, f"Free generation limit ({settings.MAX_FREE_GENERATIONS}) reached. Edit text inline instead.")
+        return redirect("preview", portfolio_id=portfolio.pk)
+    try:
+        pdf_bytes = validate_pdf_upload(request.FILES.get("resume_pdf"))
+    except ValidationError as exc:
+        messages.error(request, exc.messages[0])
+        return redirect("preview", portfolio_id=portfolio.pk)
     if is_rate_limited("ai", get_client_key(request), limit=6, window_seconds=60):
         return rate_limit_response()
     try:
-        pdf_bytes = validate_pdf_upload(request.FILES.get("resume_pdf"))
         vibe = sanitize_vibe_prompt(request.POST.get("vibe_prompt", portfolio.vibe_prompt))
         generate_and_save_portfolio_config(portfolio.pk, pdf_bytes, vibe)
         messages.success(request, "Portfolio updated from your PDF.")
-    except (ValidationError, GenerationLimitError, PortfolioGenerationError) as exc:
-        msg = exc.messages[0] if isinstance(exc, ValidationError) else str(exc)
-        messages.error(request, msg)
-    return redirect(f"/preview/{portfolio.pk}/")
+    except (GenerationLimitError, PortfolioGenerationError) as exc:
+        messages.error(request, str(exc))
+    return redirect("preview", portfolio_id=portfolio.pk)

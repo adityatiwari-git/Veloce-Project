@@ -1,17 +1,20 @@
 {% extends "base.html" %}
-{% block title %}Live — {{ portfolio.slug }}.{{ base_domain }}{% endblock %}
+{% block title %}Live — {{ portfolio.slug }}.{{ display_domain }}{% endblock %}
 {% block content %}
-<section class="container container-narrow" style="padding:3.5rem 1rem;">
-  <div class="card">
-    <span class="pill pill-live" style="margin-bottom:0.75rem;">Live</span>
-    <h1 style="margin:0 0 0.4rem;font-size:1.6rem;">Your portfolio is live</h1>
-    <p style="margin:0 0 1.25rem;color:var(--muted);">
-      Active for {{ order.duration_days }} days. Receipt ID: <code>{{ order.razorpay_order_id }}</code>
+<section class="container container-narrow" style="padding-block:4rem;">
+  <div class="card card-raised" style="padding:2.25rem;">
+    <span class="pill pill-live" style="margin-bottom:0.85rem;">Live now</span>
+    <h1 style="margin:0 0 0.45rem;font-family:var(--font-serif);font-weight:400;font-size:2.2rem;">Your portfolio is live</h1>
+    <p style="margin:0 0 1.4rem;color:var(--muted);">
+      Added {{ order.duration_days }} days at <code class="code-wrap">{{ portfolio.slug }}.{{ display_domain }}</code>{% if portfolio.expires_at %} &mdash; active until {{ portfolio.expires_at|date:"Y-m-d" }} (UTC){% endif %}.
+      <br>Order: <code class="code-wrap">{{ order.razorpay_order_id }}</code>{% if order.razorpay_payment_id %} &middot; Payment: <code class="code-wrap">{{ order.razorpay_payment_id }}</code>{% endif %}
     </p>
-    <div style="display:flex;flex-wrap:wrap;gap:0.6rem;">
-      <a href="{{ live_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open {{ portfolio.slug }}.{{ base_domain }}</a>
+    <div style="display:flex;flex-wrap:wrap;gap:0.65rem;">
+      <a href="{{ live_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open live site</a>
       <button type="button" class="btn btn-secondary" data-copy-text="{{ live_url }}">Copy link</button>
-      <a href="/dashboard/" class="btn btn-secondary">Back to dashboard</a>
+      <a href="/preview/{{ portfolio.pk }}/" class="btn btn-secondary">Edit design</a>
+      <a href="/billing/history/" class="btn btn-secondary">Receipts</a>
+      <a href="/dashboard/" class="btn btn-secondary">Dashboard</a>
     </div>
   </div>
 </section>

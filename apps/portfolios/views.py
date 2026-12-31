@@ -1,10 +1,11 @@
-"""Views for public portfolio subdomains."""
+"""Views for public portfolio subdomains and tenant-scoped error pages."""
 
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
+from django.views.decorators.http import require_safe
 
-from apps.portfolios.models import Portfolio
+from apps.portfolios.models import Portfolio, SLUG_PATTERN
 from apps.portfolios.services import get_theme_template, sanitize_site_data
 
 
@@ -16,7 +17,7 @@ def _render_status_page(
     message: str,
     show_home_link: bool,
 ) -> HttpResponse:
-    """Render a minimal status page without exposing portfolio content."""
+    """Render a minimal status page without caching or exposing portfolio content."""
     context = {
         "status_code": status_code,
         "page_title": page_title,
@@ -25,7 +26,10 @@ def _render_status_page(
         "site_name": settings.SITE_NAME,
         "main_site_url": settings.MAIN_SITE_URL,
     }
-    return render(request, "themes/status_page.html", context, status=status_code)
+    response = render(request, "themes/status_page.html", context, status=status_code)
+    response["Cache-Control"] = "no-store"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
 
 
 def _render_gate_or_portfolio(
@@ -61,11 +65,62 @@ def _render_live_portfolio(
         "site_name": settings.SITE_NAME,
         "main_site_url": settings.MAIN_SITE_URL,
     }
-    return render(request, get_theme_template(portfolio.theme), context, status=200)
+    response = render(request, get_theme_template(portfolio.theme), context, status=200)
+    response["Cache-Control"] = "no-cache"
+    return response
 
 
+@require_safe
 def public_portfolio_view(request: HttpRequest) -> HttpResponse:
     """Serve the public portfolio matching request.portfolio_slug."""
-    slug: str | None = getattr(request, "portfolio_slug", None)
-    portfolio = Portfolio.objects.filter(slug=slug).first() if slug else None
+    slug = getattr(request, "portfolio_slug", None)
+    if not isinstance(slug, str) or not SLUG_PATTERN.match(slug):
+        return _render_gate_or_portfolio(request, None)
+    portfolio = (
+        Portfolio.objects.filter(slug=slug)
+        .order_by()
+        .only("slug", "status", "theme", "site_json", "expires_at")
+        .first()
+    )
     return _render_gate_or_portfolio(request, portfolio)
+
+
+@require_safe
+def subdomain_robots_txt(request: HttpRequest) -> HttpResponse:
+    """Return a clean robots.txt allowing live portfolios and blocking indexing elsewhere."""
+    slug = getattr(request, "portfolio_slug", None)
+    is_live = bool(slug) and Portfolio.objects.filter(slug=slug, status=Portfolio.Status.ACTIVE).exists()
+    body = "User-agent: *\nAllow: /\n" if is_live else "User-agent: *\nDisallow: /\n"
+    return HttpResponse(body, content_type="text/plain; charset=utf-8")
+
+
+def subdomain_error_400(request: HttpRequest, exception: Exception | None = None) -> HttpResponse:
+    """Render a standalone 400 page for tenant subdomains."""
+    return _render_status_page(
+        request, status_code=400, page_title="Bad request",
+        message="This request could not be processed.", show_home_link=True,
+    )
+
+
+def subdomain_error_403(request: HttpRequest, exception: Exception | None = None) -> HttpResponse:
+    """Render a standalone 403 page for tenant subdomains."""
+    return _render_status_page(
+        request, status_code=403, page_title="Portfolio unavailable",
+        message="This page is currently unavailable.", show_home_link=False,
+    )
+
+
+def subdomain_error_404(request: HttpRequest, exception: Exception | None = None) -> HttpResponse:
+    """Render a standalone 404 page for tenant subdomains."""
+    return _render_status_page(
+        request, status_code=404, page_title="Portfolio not found",
+        message="This address is not live yet.", show_home_link=True,
+    )
+
+
+def subdomain_error_500(request: HttpRequest) -> HttpResponse:
+    """Render a standalone 500 page for tenant subdomains."""
+    return _render_status_page(
+        request, status_code=500, page_title="Temporary issue",
+        message="Something went wrong while loading this page.", show_home_link=True,
+    )

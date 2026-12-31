@@ -32,7 +32,7 @@ RESERVED_SLUGS: frozenset[str] = frozenset(
     }
 )
 
-SLUG_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$")
+SLUG_PATTERN = re.compile(r"\A[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])\Z")
 
 
 def normalize_slug(value: str) -> str:
@@ -113,13 +113,16 @@ class Portfolio(models.Model):
 
     def clean_fields(self, exclude: Collection[str] | None = None) -> None:
         """Normalize slug casing before field-level validation runs."""
-        if isinstance(self.slug, str):
+        excluded = exclude or ()
+        if "slug" not in excluded and isinstance(self.slug, str):
             self.slug = normalize_slug(self.slug)
         super().clean_fields(exclude=exclude)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Persist portfolio with a normalized lowercase slug."""
-        if isinstance(self.slug, str):
+        update_fields = kwargs.get("update_fields")
+        should_normalize = update_fields is None or "slug" in update_fields
+        if should_normalize and isinstance(self.slug, str):
             self.slug = normalize_slug(self.slug)
         super().save(*args, **kwargs)
 
@@ -134,24 +137,25 @@ class Portfolio(models.Model):
 
     def activate(self, duration_days: int) -> None:
         """Activate or stack renewal days onto this portfolio's expiry window."""
+        if self.pk is None:
+            raise ValueError("Save the portfolio before calling activate().")
         if self.status == self.Status.SUSPENDED:
             raise ValueError("Cannot activate a suspended portfolio.")
-        if duration_days <= 0:
-            raise ValueError("duration_days must be a positive integer.")
+        if isinstance(duration_days, bool) or not isinstance(duration_days, int) or not (1 <= duration_days <= 3650):
+            raise ValueError("duration_days must be a positive integer between 1 and 3650.")
         now = timezone.now()
-        base = (
-            self.expires_at
-            if self.status == self.Status.ACTIVE
-            and self.expires_at is not None
-            and self.expires_at > now
-            else now
-        )
+        exp = self.expires_at
+        if exp is not None and timezone.is_naive(exp):
+            exp = timezone.make_aware(exp, timezone.utc)
+        base = exp if self.status == self.Status.ACTIVE and exp is not None and exp > now else now
         self.expires_at = base + timedelta(days=duration_days)
         self.status = self.Status.ACTIVE
         self.save(update_fields=["status", "expires_at", "updated_at"])
 
     def suspend(self) -> None:
         """Immediately suspend this portfolio for abuse control."""
+        if self.pk is None:
+            raise ValueError("Save the portfolio before calling suspend().")
         self.status = self.Status.SUSPENDED
         self.save(update_fields=["status", "updated_at"])
 

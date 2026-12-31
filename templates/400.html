@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Bad request — {{ site_name }}{% endblock %}
+{% block content %}
+<section class="container container-narrow" style="padding-block:4rem;">
+  <div class="card">
+    <p class="field-hint" style="margin:0 0 0.3rem;">400</p>
+    <h1 style="margin:0 0 0.6rem;font-size:1.5rem;">Bad request</h1>
+    <p style="margin:0 0 1.4rem;color:var(--muted);">This request could not be processed. Check the address and try again.</p>
+    <a class="btn btn-primary" href="/">Back to home</a>
+  </div>
+</section>
+{% endblock %}

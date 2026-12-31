@@ -1,28 +1,50 @@
 """Root URL configuration for the main Veloce platform host."""
 
+import logging
+
 from django.conf import settings
 from django.contrib import admin
-from django.http import HttpRequest, JsonResponse
+from django.db import connection
+from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.shortcuts import render
 from django.urls import path
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
 
 from apps.billing import views as billing_views
 from apps.portfolios import auth_views, builder_views, ops_views
 
+logger = logging.getLogger(__name__)
 
+
+@never_cache
+@require_GET
 def health_check(request: HttpRequest) -> JsonResponse:
-    """Return a minimal JSON health response for uptime checks."""
-    return JsonResponse(
-        {
-            "status": "ok",
-            "site_name": settings.SITE_NAME,
-            "base_domain": settings.BASE_DOMAIN,
-        }
-    )
+    """Return a minimal JSON health status verifying database connectivity."""
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+    except Exception:
+        logger.exception("Health check database probe failed.")
+        return JsonResponse({"status": "error"}, status=503)
+    return JsonResponse({"status": "ok"})
+
+
+@never_cache
+@require_GET
+def service_worker_view(request: HttpRequest) -> HttpResponse:
+    """Serve the PWA service worker from root scope with no-cache headers."""
+    response = render(request, "sw.js", content_type="application/javascript; charset=utf-8")
+    response["Cache-Control"] = "no-cache"
+    response["Service-Worker-Allowed"] = "/"
+    return response
 
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("health/", health_check, name="health_check"),
+    path("sw.js", service_worker_view, name="service_worker"),
     path("", builder_views.landing_view, name="landing"),
     path("privacy/", builder_views.privacy_view, name="privacy"),
     path("terms/", builder_views.terms_view, name="terms"),
@@ -37,12 +59,18 @@ urlpatterns = [
     path("preview/<int:portfolio_id>/", builder_views.preview_view, name="preview"),
     path("preview/<int:portfolio_id>/render/", builder_views.preview_render_view, name="preview_render"),
     path("preview/<int:portfolio_id>/theme/", builder_views.switch_theme_view, name="switch_theme"),
+    path("preview/<int:portfolio_id>/design/", builder_views.update_design_view, name="update_design"),
     path("preview/<int:portfolio_id>/edit/", builder_views.edit_inline_view, name="edit_inline"),
     path("preview/<int:portfolio_id>/regenerate/", builder_views.regenerate_portfolio_view, name="regenerate"),
     path("billing/checkout/<int:portfolio_id>/", billing_views.checkout_view, name="billing_checkout"),
-    path("billing/dev-complete/<int:portfolio_id>/", billing_views.dev_complete_view, name="billing_dev_complete"),
+    path("billing/trial/<int:portfolio_id>/", billing_views.start_trial_view, name="billing_start_trial"),
     path("billing/verify/", billing_views.verify_payment_view, name="billing_verify"),
     path("billing/webhook/", billing_views.webhook_view, name="billing_webhook"),
     path("billing/history/", billing_views.history_view, name="billing_history"),
     path("ops/analytics/", ops_views.ops_analytics_view, name="ops_analytics"),
 ]
+
+if settings.ALLOW_LOCAL_DEV_PAYMENTS:
+    urlpatterns.append(
+        path("billing/dev-complete/<int:portfolio_id>/", billing_views.dev_complete_view, name="billing_dev_complete")
+    )
