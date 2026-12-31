@@ -198,4 +198,6 @@ if not DEBUG:
     SECURE_HSTS_PRELOAD = False
     SECURE_SSL_REDIRECT = _get_bool("DJANGO_SECURE_SSL_REDIRECT", default=True)
 
+# Allow same-origin iframe embedding for /preview/<id>/
 X_FRAME_OPTIONS = "SAMEORIGIN"
+
