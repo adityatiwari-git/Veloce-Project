@@ -129,6 +129,8 @@ Do not seed demo data in production or run tests against the production database
 4. Under SSL/TLS → Origin Server, create a Cloudflare Origin CA certificate covering `example.com` and `*.example.com`. Save its certificate and private key securely on the VPS; never commit either. Install them before setting SSL/TLS encryption to **Full (strict)**. Keep proxied records enabled: the Origin CA certificate is not publicly trusted when directly browsing to the origin. Cloudflare Universal SSL covers first-level subdomains in the full DNS configuration; deeper tenant labels are not supported.
 5. In Cloudflare do not enable “Cache Everything” for HTML or API responses. Bypass cache except intentional public static assets (especially owner/auth/billing and tenant pages; expiry and privacy must be evaluated by Django). Enable HTTPS redirects. Restrict the origin's HTTP/HTTPS ingress to current Cloudflare IP ranges through the VPS firewall; restrict SSH separately. Do not blindly trust client-supplied forwarded headers.
 
+HSTS is enabled for the domain and subdomains; browser preload submission is intentionally not enabled yet (Django warning `security.W021` is the only silenced deployment check). Consider preload separately after verifying long-term HTTPS coverage and understanding the consequences.
+
 Install the certificate and a trusted-proxy include (replace files with the real certificate/key; use a secure transfer):
 
 ```bash

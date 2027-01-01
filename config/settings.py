@@ -148,10 +148,10 @@ if ACCOUNT_EMAIL_ENABLED and not DEBUG and _smtp_tls == _smtp_ssl:
     raise ImproperlyConfigured("Production SMTP must use exactly one of TLS or SSL.")
 MAILERS = {
     "default": {
-        "BACKEND": "django.core.mail.backends.smtp.EmailBackend" if _smtp_host else "django.core.mail.backends.console.EmailBackend",
-        **({"OPTIONS": {"host": _smtp_host, "username": _smtp_user, "password": _smtp_password,
+        "BACKEND": "django.core.mail.backends.smtp.EmailBackend" if (_smtp_host or not DEBUG) else "django.core.mail.backends.console.EmailBackend",
+        **({"OPTIONS": {"host": _smtp_host or "localhost", "username": _smtp_user, "password": _smtp_password,
                          "port": _get_int("SMTP_PORT", 465 if _smtp_ssl else 587),
-                         "use_tls": _smtp_tls, "use_ssl": _smtp_ssl, "timeout": 15}} if _smtp_host else {}),
+                         "use_tls": _smtp_tls, "use_ssl": _smtp_ssl, "timeout": 15}} if (_smtp_host or not DEBUG) else {}),
     }
 }
 BASE_DOMAIN: str = _normalize_base_domain(os.getenv("BASE_DOMAIN", "lvh.me" if DEBUG else ""))
@@ -328,5 +328,8 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = 31536000
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = False
+    # Preloading browser HSTS is a separate, long-lived domain decision. Keep
+    # the intentional warning out of the strict deployment gate until approved.
+    SILENCED_SYSTEM_CHECKS = ["security.W021"]
     SECURE_SSL_REDIRECT = _get_bool("DJANGO_SECURE_SSL_REDIRECT", default=True)
     SECURE_REDIRECT_EXEMPT = [r"^health/$"]
