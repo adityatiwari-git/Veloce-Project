@@ -4,6 +4,8 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from apps.portfolios.services import filter_https_url
@@ -36,7 +38,7 @@ def _clean_https_url(value: Any) -> str:
     return filter_https_url(value) or ""
 
 
-def _clean_orcid_url(value: Any) -> str:
+def sanitize_orcid(value: Any) -> str:
     """Accept only valid https://orcid.org/0000-0000-0000-000X links."""
     url = filter_https_url(value)
     if not url:
@@ -45,7 +47,19 @@ def _clean_orcid_url(value: Any) -> str:
     host = (parsed.hostname or "").lower()
     if host not in {"orcid.org", "www.orcid.org"} or not _ORCID_PATH_RE.match(parsed.path.rstrip("/")):
         return ""
-    return url
+    return f"https://orcid.org{parsed.path.rstrip('/')}"
+
+
+def sanitize_email(value: Any) -> str:
+    """Return a valid plain address safe for literal mailto links."""
+    text = clean_text(value, 120)
+    if not text or any(char in text for char in "?#%&;\\"):
+        return ""
+    try:
+        validate_email(text)
+    except DjangoValidationError:
+        return ""
+    return text
 
 
 def _clean_string_list(values: Any, max_items: int, max_len: int) -> list[str]:
@@ -277,8 +291,7 @@ class SiteConfig(BaseModel):
     @classmethod
     def sanitize_email(cls, value: Any) -> str:
         """Clean and cap display email text."""
-        text = clean_text(value, 120)
-        return text if not text or ("@" in text and " " not in text) else ""
+        return sanitize_email(value)
 
     @field_validator("bio", mode="before")
     @classmethod
@@ -290,7 +303,7 @@ class SiteConfig(BaseModel):
     @classmethod
     def sanitize_orcid(cls, value: Any) -> str:
         """Allow only verified https://orcid.org profile links."""
-        return _clean_orcid_url(value)
+        return sanitize_orcid(value)
 
     @field_validator("links", "education", mode="before")
     @classmethod

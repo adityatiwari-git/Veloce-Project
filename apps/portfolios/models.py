@@ -1,8 +1,9 @@
 """Models and slug rules for user portfolios."""
 
 from collections.abc import Collection
-from datetime import timedelta
+from datetime import timedelta, timezone as datetime_timezone
 import re
+import uuid
 from typing import Any
 
 from django.conf import settings
@@ -146,7 +147,7 @@ class Portfolio(models.Model):
         now = timezone.now()
         exp = self.expires_at
         if exp is not None and timezone.is_naive(exp):
-            exp = timezone.make_aware(exp, timezone.utc)
+            exp = timezone.make_aware(exp, datetime_timezone.utc)
         base = exp if self.status == self.Status.ACTIVE and exp is not None and exp > now else now
         self.expires_at = base + timedelta(days=duration_days)
         self.status = self.Status.ACTIVE
@@ -208,3 +209,15 @@ class FunnelEvent(models.Model):
     def __str__(self) -> str:
         """Return a readable label for this funnel event."""
         return f"{self.event_name} ({self.created_at:%Y-%m-%d})"
+
+
+class AccountEmail(models.Model):
+    """Verified recovery address, separate from published portfolio contact details."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="account_email")
+    email = models.EmailField(max_length=254)
+    nonce = models.UUIDField(default=uuid.uuid4, editable=False)
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["email"], condition=models.Q(verified_at__isnull=False), name="unique_verified_recovery_email")]

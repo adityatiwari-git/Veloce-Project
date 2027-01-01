@@ -2,7 +2,6 @@
 
 import json
 import logging
-import uuid
 from typing import Any
 
 from django.conf import settings
@@ -10,36 +9,36 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from apps.billing.models import PaymentOrder
 from apps.billing.services import (
     PaymentError,
+    PaymentPending,
+    confirm_checkout_payment,
     create_local_dev_order,
     create_razorpay_order,
     fulfill_payment_order,
     get_plan_options,
     has_used_free_trial,
+    local_payments_available,
+    payments_available,
     start_free_trial,
     verify_razorpay_checkout_signature,
     verify_webhook_signature,
 )
 from apps.portfolios.builder_views import build_portfolio_live_url
-from apps.portfolios.models import Portfolio
+from apps.portfolios.models import AccountEmail, Portfolio
+from apps.portfolios.rate_limit import get_client_key, is_rate_limited, rate_limit_response
 
 logger = logging.getLogger(__name__)
 
 
 def _is_local_dev_fallback() -> bool:
     """Return True only when DEBUG is enabled and all Razorpay keys are unset."""
-    return bool(
-        settings.DEBUG
-        and getattr(settings, "ALLOW_LOCAL_DEV_PAYMENTS", True)
-        and not settings.RAZORPAY_KEY_ID
-        and not settings.RAZORPAY_KEY_SECRET
-        and not settings.RAZORPAY_WEBHOOK_SECRET
-    )
+    return local_payments_available()
 
 
 def _extract_webhook_payment(payload: Any) -> tuple[str, str, int] | None:
@@ -47,27 +46,30 @@ def _extract_webhook_payment(payload: Any) -> tuple[str, str, int] | None:
     if not isinstance(payload, dict):
         return None
     event = payload.get("event", "")
-    if event not in {"payment.captured", "order.paid"}:
+    if event not in ("payment.captured", "order.paid"):
         return None
     body = payload.get("payload") if isinstance(payload.get("payload"), dict) else {}
     pay_wrap = body.get("payment") if isinstance(body.get("payment"), dict) else {}
     ord_wrap = body.get("order") if isinstance(body.get("order"), dict) else {}
     payment = pay_wrap.get("entity") if isinstance(pay_wrap.get("entity"), dict) else {}
     order = ord_wrap.get("entity") if isinstance(ord_wrap.get("entity"), dict) else {}
-    currency = (payment.get("currency") or order.get("currency") or "INR").upper()
-    status = str(payment.get("status") or order.get("status") or "").lower()
-    if currency != "INR" or (status and status not in {"captured", "paid"}):
+    if payment.get("currency") != "INR" or payment.get("status") != "captured" or payment.get("captured") is False:
         return None
-    order_id = payment.get("order_id") or order.get("id") or ""
-    payment_id = payment.get("id") or ""
-    amount = payment.get("amount") if payment.get("amount") is not None else order.get("amount")
-    if not order_id or isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
+    order_id, payment_id, amount = payment.get("order_id"), payment.get("id"), payment.get("amount")
+    if not all(isinstance(value, str) and 0 < len(value) <= 100 for value in (order_id, payment_id)):
         return None
-    return str(order_id), str(payment_id), amount
+    if type(amount) is not int or amount <= 0:
+        return None
+    if order and (order.get("id") != order_id or order.get("currency") != "INR" or order.get("amount") != amount):
+        return None
+    if event == "order.paid" and order.get("status") != "paid":
+        return None
+    return order_id, payment_id, amount
 
 
 @login_required
 @require_http_methods(["GET", "POST"])
+@never_cache
 def checkout_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
     """Render free trial option (if unused) and 30/60/120-day UPI checkout plans."""
     portfolio = get_object_or_404(Portfolio, pk=portfolio_id, owner=request.user)
@@ -77,6 +79,8 @@ def checkout_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
     order: PaymentOrder | None = None
     error = ""
     if request.method == "POST" and not _is_local_dev_fallback():
+        if is_rate_limited("billing-checkout", get_client_key(request), 20, 300):
+            return rate_limit_response(retry_after=300)
         try:
             days = int(request.POST.get("duration_days", 30))
             order = create_razorpay_order(request.user, portfolio, days)
@@ -85,10 +89,13 @@ def checkout_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
         except (ValueError, PaymentError) as exc:
             error = str(exc)
     trial_used = has_used_free_trial(request.user)
+    needs_verified_email = bool(getattr(settings, "ACCOUNT_EMAIL_ENABLED", False) and not AccountEmail.objects.filter(user=request.user, verified_at__isnull=False).exists())
     ctx = {
         "portfolio": portfolio, "plans": get_plan_options(request.user), "order": order,
         "error": error, "razorpay_key_id": settings.RAZORPAY_KEY_ID,
         "dev_fallback": _is_local_dev_fallback(),
+        "paid_checkout_available": payments_available() and not needs_verified_email,
+        "needs_verified_email": needs_verified_email and payments_available(),
         "trial_used": trial_used,
         "trial_eligible": not trial_used and not portfolio.is_live,
     }
@@ -127,7 +134,7 @@ def dev_complete_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
         record_event("checkout_started", user=request.user, portfolio=portfolio, metadata={"duration_days": days, "dev": True})
         order = create_local_dev_order(request.user, portfolio, days)
         order, _ = fulfill_payment_order(
-            order.razorpay_order_id, f"dev_pay_{uuid.uuid4().hex[:12]}", order.amount_paise
+            order.razorpay_order_id, order.razorpay_order_id.replace("dev_order_", "dev_pay_", 1), order.amount_paise
         )
     except (ValueError, PaymentError) as exc:
         return render(
@@ -142,24 +149,34 @@ def dev_complete_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
 
 @login_required
 @require_POST
+@never_cache
 def verify_payment_view(request: HttpRequest) -> HttpResponse:
     """Verify Razorpay checkout signature and activate the portfolio."""
     order_id = (request.POST.get("razorpay_order_id") or "").strip()
     payment_id = (request.POST.get("razorpay_payment_id") or "").strip()
     signature = (request.POST.get("razorpay_signature") or "").strip()
     if not verify_razorpay_checkout_signature(order_id, payment_id, signature):
-        logger.warning("Checkout HMAC mismatch for order=%s user=%s", order_id, request.user.pk)
+        logger.warning("Checkout HMAC mismatch for user=%s", request.user.pk)
         return HttpResponse("Invalid payment signature.", status=400)
     order = get_object_or_404(PaymentOrder, razorpay_order_id=order_id, user=request.user)
     try:
-        order, _ = fulfill_payment_order(order_id, payment_id, order.amount_paise)
+        order, activated = confirm_checkout_payment(order, payment_id)
+    except PaymentPending as exc:
+        messages.info(request, str(exc))
+        return redirect("billing_history")
     except PaymentError as exc:
         return HttpResponse(str(exc), status=400)
     portfolio = order.portfolio
+    if order.requires_review:
+        messages.warning(request, "Payment captured, but this portfolio requires support review before activation.")
+        return redirect("billing_history")
+    if not portfolio.is_live:
+        messages.info(request, "Payment is already recorded. Check your portfolio status in the dashboard.")
+        return redirect("billing_history")
     return render(
         request,
         "billing/success.html",
-        {"order": order, "portfolio": portfolio, "live_url": build_portfolio_live_url(portfolio.slug)},
+        {"order": order, "portfolio": portfolio, "live_url": build_portfolio_live_url(portfolio.slug), "activated": activated},
     )
 
 
@@ -180,17 +197,16 @@ def webhook_view(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"ok": True, "ignored": True})
     order_id, payment_id, amount_paise = extracted
     try:
-        _, activated = fulfill_payment_order(order_id, payment_id, amount_paise)
+        order, activated = fulfill_payment_order(order_id, payment_id, amount_paise)
     except PaymentError as exc:
-        logger.warning("Webhook fulfillment issue for %s: %s", order_id, exc)
-        if "suspended" in str(exc).lower():
-            return JsonResponse({"ok": True, "activated": False, "needs_review": True})
+        logger.warning("Webhook fulfillment issue: %s", exc)
         return JsonResponse({"ok": False, "error": str(exc)}, status=400)
-    return JsonResponse({"ok": True, "activated": activated})
+    return JsonResponse({"ok": True, "activated": activated, "needs_review": order.requires_review})
 
 
 @login_required
 @require_GET
+@never_cache
 def history_view(request: HttpRequest) -> HttpResponse:
     """Display the signed-in user's payment receipts table."""
     orders = PaymentOrder.objects.filter(user=request.user).select_related("portfolio")

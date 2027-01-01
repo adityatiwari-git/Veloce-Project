@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Verify recovery email - {{ site_name }}{% endblock %}
+{% block content %}
+<section class="container container-narrow" style="padding-block:3rem;">
+  <h1>Confirm recovery email</h1>
+  <div class="card">
+    <p>Confirm this email belongs to your account. Your recovery address remains private.</p>
+    <form method="post">{% csrf_token %}<button class="btn btn-primary" type="submit">Verify email</button></form>
+  </div>
+</section>
+{% endblock %}

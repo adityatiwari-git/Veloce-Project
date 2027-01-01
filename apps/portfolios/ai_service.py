@@ -65,14 +65,14 @@ def _create_genai_client() -> Any:
     api_key = (settings.GEMINI_API_KEY or "").strip()
     if not api_key:
         raise PortfolioGenerationError(
-            "AI extraction is not configured yet. Add GEMINI_API_KEY in .env or use Manual Entry."
+            "AI extraction is currently unavailable. Please use Manual Entry."
         )
     try:
         from google import genai
         from google.genai import types
     except ImportError as exc:
         raise PortfolioGenerationError(
-            "The google-genai package is missing. Install requirements.txt first."
+            "AI extraction is currently unavailable. Please use Manual Entry."
         ) from exc
     timeout_s = max(5.0, float(getattr(settings, "GEMINI_TIMEOUT_SECONDS", 30.0)))
     return genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=int(timeout_s * 1000)))
@@ -80,7 +80,7 @@ def _create_genai_client() -> Any:
 
 def _is_empty_config(cfg: SiteConfig) -> bool:
     """Return True when Gemini returned no meaningful portfolio content."""
-    return not any((cfg.name, cfg.headline, cfg.bio, cfg.experience, cfg.projects, cfg.skills, cfg.education))
+    return not any((cfg.name, cfg.headline, cfg.bio, cfg.experience, cfg.projects, cfg.skills, cfg.education, cfg.publications, cfg.coursework))
 
 
 def _request_structured_json(client: Any, model_name: str, pdf_bytes: bytes, prompt: str) -> str:
@@ -137,7 +137,13 @@ def extract_resume_to_config(
     if not pdf_bytes:
         raise PortfolioGenerationError("The uploaded PDF appears empty.")
     model_name = (settings.GEMINI_MODEL or "").strip() or "gemini-2.5-flash-lite"
-    client = _create_genai_client()
+    try:
+        client = _create_genai_client()
+    except PortfolioGenerationError:
+        raise
+    except Exception as exc:
+        logger.warning("Gemini client initialization failed: %s", type(exc).__name__)
+        raise PortfolioGenerationError("AI extraction is currently unavailable. Please try again later or use Manual Entry.") from exc
     try:
         return _run_extraction_loop(client, model_name, pdf_bytes, vibe_prompt, manual_hints)
     finally:

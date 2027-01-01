@@ -26,15 +26,15 @@
     </div>
 
     <div class="tabs" role="tablist" aria-label="Input method">
-      <button type="button" id="tab-pdf" role="tab" aria-selected="{% if posted.mode != 'manual' %}true{% else %}false{% endif %}" tabindex="{% if posted.mode != 'manual' %}0{% else %}-1{% endif %}" class="tab-btn {% if posted.mode != 'manual' %}is-active{% endif %}" data-tab-target="pdf">Upload PDF resume</button>
-      <button type="button" id="tab-manual" role="tab" aria-selected="{% if posted.mode == 'manual' %}true{% else %}false{% endif %}" tabindex="{% if posted.mode == 'manual' %}0{% else %}-1{% endif %}" class="tab-btn {% if posted.mode == 'manual' %}is-active{% endif %}" data-tab-target="manual">Enter manually</button>
+      <button type="button" id="tab-pdf" role="tab" aria-controls="pane-pdf" aria-selected="{% if posted.mode != 'manual' %}true{% else %}false{% endif %}" tabindex="{% if posted.mode != 'manual' %}0{% else %}-1{% endif %}" class="tab-btn {% if posted.mode != 'manual' %}is-active{% endif %}" data-tab-target="pdf">Upload PDF resume</button>
+      <button type="button" id="tab-manual" role="tab" aria-controls="pane-manual" aria-selected="{% if posted.mode == 'manual' %}true{% else %}false{% endif %}" tabindex="{% if posted.mode == 'manual' %}0{% else %}-1{% endif %}" class="tab-btn {% if posted.mode == 'manual' %}is-active{% endif %}" data-tab-target="manual">Enter manually</button>
     </div>
 
-    <div role="tabpanel" aria-labelledby="tab-pdf" class="tab-pane {% if posted.mode != 'manual' %}is-active{% endif %}" data-tab-pane="pdf" {% if posted.mode == 'manual' %}hidden{% endif %}>
+    <div role="tabpanel" id="pane-pdf" aria-labelledby="tab-pdf" class="tab-pane {% if posted.mode != 'manual' %}is-active{% endif %}" data-tab-pane="pdf" {% if posted.mode == 'manual' %}hidden{% endif %}>
       <div class="field">
         <label for="id_resume_pdf">Resume PDF (max 5 MB)</label>
-        <input id="id_resume_pdf" name="resume_pdf" type="file" accept=".pdf,application/pdf" aria-describedby="pdf-hint">
-        <p id="pdf-hint" class="field-hint">Parsed in memory (up to 5 MB) and never stored on disk afterwards. Free cap: {{ max_free_generations }} AI generations per portfolio.{% if error and posted.mode != 'manual' %} Please re-select your PDF file before retrying.{% endif %}</p>
+        <input id="id_resume_pdf" name="resume_pdf" type="file" accept=".pdf,application/pdf" aria-describedby="pdf-hint" {% if posted.mode != 'manual' %}required{% endif %} data-tab-required>
+        <p id="pdf-hint" class="field-hint">Your PDF is sent to Google Gemini to extract structured portfolio data. Veloce does not retain the original file in its database. Upload only information you are comfortable sharing with this service. You can enter details manually instead. <a href="/privacy/" target="_blank" rel="noopener noreferrer">Privacy details</a>. Free cap: {{ max_free_generations }} AI generations per portfolio.{% if error and posted.mode != 'manual' %} Please re-select your PDF file before retrying.{% endif %}</p>
       </div>
       <div class="field">
         <label for="id_vibe_prompt">Style note for AI parsing (optional)</label>
@@ -47,11 +47,11 @@
       </div>
     </div>
 
-    <div role="tabpanel" aria-labelledby="tab-manual" class="tab-pane {% if posted.mode == 'manual' %}is-active{% endif %}" data-tab-pane="manual" {% if posted.mode != 'manual' %}hidden{% endif %}>
+    <div role="tabpanel" id="pane-manual" aria-labelledby="tab-manual" class="tab-pane {% if posted.mode == 'manual' %}is-active{% endif %}" data-tab-pane="manual" {% if posted.mode != 'manual' %}hidden{% endif %}>
       <div class="grid grid-2">
         <div class="field">
           <label for="id_manual_name">Full name</label>
-          <input id="id_manual_name" name="manual_name" type="text" maxlength="80" value="{{ posted.manual_name|default:'' }}" placeholder="Priya Nair">
+          <input id="id_manual_name" name="manual_name" type="text" maxlength="80" value="{{ posted.manual_name|default:'' }}" placeholder="Priya Nair" {% if posted.mode == 'manual' %}required{% endif %} data-tab-required>
         </div>
         <div class="field">
           <label for="id_manual_headline">Headline</label>
@@ -60,14 +60,15 @@
       </div>
       <div class="grid grid-2">
         <div class="field">
-          <label for="id_manual_location">Location</label>
+          <label for="id_manual_location">Public location (optional)</label>
           <input id="id_manual_location" name="manual_location" type="text" maxlength="80" value="{{ posted.manual_location|default:'' }}" placeholder="Bengaluru, India">
         </div>
         <div class="field">
-          <label for="id_manual_email">Display email</label>
+          <label for="id_manual_email">Public email (optional)</label>
           <input id="id_manual_email" name="manual_email" type="email" maxlength="120" value="{{ posted.manual_email|default:'' }}" placeholder="you@example.com">
         </div>
       </div>
+      <p class="field-hint">If you publish, any email, location, and resume details you include may become visible to anyone online. Omit details you want to keep private.</p>
       <div class="field">
         <label for="id_manual_bio">Short bio</label>
         <textarea id="id_manual_bio" name="manual_bio" maxlength="600" placeholder="One or two plain sentences about what you build or study.">{{ posted.manual_bio|default:'' }}</textarea>
@@ -100,6 +101,36 @@
           <input id="id_link_url" name="link_url" type="url" pattern="https://.*" title="Use an https:// URL" value="{{ posted.link_url|default:'' }}" placeholder="https://github.com/you">
         </div>
       </div>
+      <details style="margin-bottom:1rem;" {% if posted.manual_orcid_url or posted.manual_coursework or posted.publication_title or posted.publication_venue or posted.publication_year or posted.publication_url %}open{% endif %}>
+        <summary style="font-weight:600;cursor:pointer;">Academic details (optional)</summary>
+        <div class="field" style="margin-top:1rem;">
+          <label for="id_manual_orcid">ORCID profile URL</label>
+          <input id="id_manual_orcid" name="manual_orcid_url" type="url" pattern="https://.*" maxlength="120" value="{{ posted.manual_orcid_url|default:'' }}" placeholder="https://orcid.org/0000-0000-0000-0000">
+        </div>
+        <div class="field">
+          <label for="id_manual_coursework">Coursework (comma-separated)</label>
+          <input id="id_manual_coursework" name="manual_coursework" type="text" maxlength="1000" value="{{ posted.manual_coursework|default:'' }}">
+        </div>
+        <div class="field">
+          <label for="id_publication_title">Publication or preprint title</label>
+          <input id="id_publication_title" name="publication_title" type="text" maxlength="200" value="{{ posted.publication_title|default:'' }}">
+        </div>
+        <div class="grid grid-2">
+          <div class="field">
+            <label for="id_publication_venue">Journal or conference</label>
+            <input id="id_publication_venue" name="publication_venue" type="text" maxlength="120" value="{{ posted.publication_venue|default:'' }}">
+          </div>
+          <div class="field">
+            <label for="id_publication_year">Year</label>
+            <input id="id_publication_year" name="publication_year" type="text" maxlength="16" value="{{ posted.publication_year|default:'' }}">
+          </div>
+        </div>
+        <div class="field">
+          <label for="id_publication_url">DOI / publication URL (https://)</label>
+          <input id="id_publication_url" name="publication_url" type="url" pattern="https://.*" value="{{ posted.publication_url|default:'' }}" placeholder="https://doi.org/...">
+        </div>
+        <p class="field-hint">Select the Researcher theme below to display academic fields. Add more publications and education in the studio.</p>
+      </details>
     </div>
 
     <div class="field">

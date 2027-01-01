@@ -1,0 +1,104 @@
+name: Veloce release checks
+
+on:
+  push:
+    branches: [master, 'release/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: veloce-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DJANGO_DEBUG: 'True'
+      BASE_DOMAIN: lvh.me
+      PAYMENTS_ENABLED: 'False'
+      ALLOW_LOCAL_DEV_PAYMENTS: 'True'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip check
+      - run: python manage.py check
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py test --verbosity 2
+      - run: node --check static/js/app.js
+      - run: node --check static/js/preview.js
+      - run: node --check static/sw.js
+      - run: python manage.py shell -c "from django.template.loader import render_to_string; from pathlib import Path; Path('rendered-sw.js').write_text(render_to_string('sw.js'), encoding='utf-8')"
+      - run: node --check rendered-sw.js
+
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: veloce
+          POSTGRES_PASSWORD: ci-password-only
+          POSTGRES_DB: veloce
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_DEBUG: 'True'
+      BASE_DOMAIN: lvh.me
+      DATABASE_URL: postgresql://veloce:ci-password-only@127.0.0.1:5432/veloce
+      REDIS_URL: redis://127.0.0.1:6379/1
+      PAYMENTS_ENABLED: 'False'
+      ALLOW_LOCAL_DEV_PAYMENTS: 'True'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python manage.py migrate --noinput
+      - run: python manage.py check
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py test --verbosity 2
+      - name: Production settings and static assets
+        env:
+          DJANGO_DEBUG: 'False'
+          DJANGO_SECRET_KEY: 'ci-only-not-a-real-secret-8N4xR2hU7wP3kZ9F1tL5mV6qS0'
+          BASE_DOMAIN: veloce.example
+          DATABASE_URL: postgresql://veloce:ci-password-only@127.0.0.1:5432/veloce?sslmode=require
+        run: |
+          python manage.py check --deploy --fail-level WARNING
+          python manage.py collectstatic --noinput
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install pip-audit
+      - run: python -m pip_audit -r requirements.txt --strict

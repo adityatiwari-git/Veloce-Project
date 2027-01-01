@@ -9,7 +9,8 @@
     <h2 style="font-size:1.05rem;">Attribution footer</h2>
     <p style="color:var(--muted);">Live portfolios include a small non-removable &ldquo;Built with {{ site_name }}&rdquo; link in the footer.</p>
     <h2 style="font-size:1.05rem;">Acceptable use and suspension</h2>
-    <p style="color:var(--muted);margin-bottom:0;">Do not publish misleading, unlawful, infringing, or abusive content. Subdomains that violate these rules may be suspended immediately and cannot be reactivated without review.</p>
+    <p style="color:var(--muted);">Do not publish misleading, unlawful, infringing, or abusive content. Subdomains that violate these rules may be suspended immediately and cannot be reactivated without review. Only publish material you have the right to share. Review AI-generated details for accuracy before making them public.</p>
+    {% if support_email %}<h2 style="font-size:1.05rem;">Support</h2><p style="color:var(--muted);margin-bottom:0;">For billing issues, duplicate charges, access questions, or abuse reports, contact <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>{% endif %}
   </div>
 </section>
 {% endblock %}

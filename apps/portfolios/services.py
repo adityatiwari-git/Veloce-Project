@@ -52,7 +52,7 @@ def filter_https_url(raw_url: Any) -> str | None:
         _ = parsed.port
     except ValueError:
         return None
-    if parsed.scheme.lower() != "https" or parsed.username or parsed.password:
+    if parsed.scheme.lower() != "https" or parsed.username is not None or parsed.password is not None:
         return None
     if not host or host in {".", ".."} or "." not in host:
         return None
@@ -154,6 +154,7 @@ def sanitize_experience(raw_exp: Any) -> list[dict[str, str]]:
 def sanitize_site_data(raw_site: Any) -> dict[str, Any]:
     """Return a copy of site_json with unsafe URLs removed and safe template fields."""
     from apps.portfolios.design_tokens import resolve_design_vars, sanitize_design_options
+    from apps.portfolios.schemas import sanitize_email, sanitize_orcid
 
     data = raw_site if isinstance(raw_site, dict) else {}
     display_name = _clean_text_field(data.get("name")) or "Portfolio"
@@ -161,7 +162,8 @@ def sanitize_site_data(raw_site: Any) -> dict[str, Any]:
     site["name"] = _clean_text_field(data.get("name"))
     site["display_name"] = display_name
     site["initial"] = display_name[0].upper()
-    site["orcid_url"] = filter_https_url(data.get("orcid_url"))
+    site["email"] = sanitize_email(data.get("email"))
+    site["orcid_url"] = sanitize_orcid(data.get("orcid_url")) or None
     site["links"] = sanitize_links(data.get("links"))
     site["experience"] = sanitize_experience(data.get("experience"))
     site["projects"] = sanitize_projects(data.get("projects"))
@@ -178,27 +180,26 @@ class GenerationLimitError(Exception):
     """Raised when a portfolio has exhausted its free AI generation cap."""
 
 
-def _reserve_generation_slot(portfolio_id: int) -> None:
-    """Atomically reserve one generation slot using a conditional UPDATE."""
+def _reserve_generation_slot(portfolio_id: int) -> Any:
+    """Reserve a generation slot and return the current content revision."""
     from django.conf import settings
+    from django.db import transaction
     from django.db.models import F
 
     from apps.portfolios.models import Portfolio
 
-    updated = Portfolio.objects.filter(
-        pk=portfolio_id,
-        generation_count__lt=settings.MAX_FREE_GENERATIONS,
-    ).exclude(status=Portfolio.Status.SUSPENDED).update(generation_count=F("generation_count") + 1)
-    if updated:
-        return
-    portfolio = Portfolio.objects.filter(pk=portfolio_id).only("status", "generation_count").first()
-    if portfolio is None:
-        raise GenerationLimitError("Portfolio no longer exists.")
-    if portfolio.status == Portfolio.Status.SUSPENDED:
-        raise GenerationLimitError("Suspended portfolios cannot be regenerated.")
-    raise GenerationLimitError(
-        f"Free generation limit ({settings.MAX_FREE_GENERATIONS}) reached. Edit text inline instead."
-    )
+    with transaction.atomic():
+        portfolio = Portfolio.objects.select_for_update().filter(pk=portfolio_id).only("status", "generation_count", "updated_at").first()
+        if portfolio is None:
+            raise GenerationLimitError("Portfolio no longer exists.")
+        if portfolio.status == Portfolio.Status.SUSPENDED:
+            raise GenerationLimitError("Suspended portfolios cannot be regenerated.")
+        updated = Portfolio.objects.filter(pk=portfolio_id, generation_count__lt=settings.MAX_FREE_GENERATIONS).update(
+            generation_count=F("generation_count") + 1,
+        )
+        if not updated:
+            raise GenerationLimitError(f"Free generation limit ({settings.MAX_FREE_GENERATIONS}) reached. Edit text inline instead.")
+        return portfolio.updated_at
 
 
 def _release_generation_slot(portfolio_id: int) -> None:
@@ -225,20 +226,23 @@ def generate_and_save_portfolio_config(
     from apps.portfolios.validators import sanitize_vibe_prompt
 
     cleaned_vibe = sanitize_vibe_prompt(vibe_prompt)
-    _reserve_generation_slot(portfolio_id)
+    revision = _reserve_generation_slot(portfolio_id)
     try:
         config = extract_resume_to_config(pdf_bytes, cleaned_vibe)
-    except PortfolioGenerationError:
+        with transaction.atomic():
+            locked = Portfolio.objects.select_for_update().filter(pk=portfolio_id).first()
+            if locked is None or locked.status == Portfolio.Status.SUSPENDED:
+                raise GenerationLimitError("Portfolio is no longer available for regeneration.")
+            if locked.updated_at != revision:
+                raise GenerationLimitError("Portfolio changed during extraction. Your newer edits were kept.")
+            payload = config.model_dump()
+            previous = locked.site_json if isinstance(locked.site_json, dict) else {}
+            payload["design"] = sanitize_design_options(previous.get("design"))
+            locked.site_json, locked.vibe_prompt = payload, cleaned_vibe
+            locked.save(update_fields=["site_json", "vibe_prompt", "updated_at"])
+    except (PortfolioGenerationError, GenerationLimitError):
         _release_generation_slot(portfolio_id)
         record_event("ai_failed", metadata={"portfolio_id": portfolio_id})
         raise
-    with transaction.atomic():
-        locked = Portfolio.objects.select_for_update().get(pk=portfolio_id)
-        existing_design = sanitize_design_options((locked.site_json or {}).get("design"))
-        payload = config.model_dump()
-        payload["design"] = existing_design
-        locked.site_json, locked.vibe_prompt = payload, cleaned_vibe
-        locked.save(update_fields=["site_json", "vibe_prompt", "updated_at"])
-        owner, saved = locked.owner, locked
-    record_event("ai_generated", user=owner, portfolio=saved)
-    return saved
+    record_event("ai_generated", user=locked.owner, portfolio=locked)
+    return locked

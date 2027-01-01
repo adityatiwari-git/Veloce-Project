@@ -1,9 +1,12 @@
 """Root URL configuration for the main Veloce platform host."""
 
 import logging
+from uuid import uuid4
 
 from django.conf import settings
 from django.contrib import admin
+from django.contrib.auth import views as django_auth_views
+from django.core.cache import cache
 from django.db import connection
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
@@ -12,7 +15,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from apps.billing import views as billing_views
-from apps.portfolios import auth_views, builder_views, ops_views
+from apps.portfolios import account_views, auth_views, builder_views, ops_views
 
 logger = logging.getLogger(__name__)
 
@@ -20,13 +23,18 @@ logger = logging.getLogger(__name__)
 @never_cache
 @require_GET
 def health_check(request: HttpRequest) -> JsonResponse:
-    """Return a minimal JSON health status verifying database connectivity."""
+    """Return health status verifying both database and shared cache connectivity."""
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
             cursor.fetchone()
+        key = f"health:{uuid4().hex}"
+        cache.set(key, "ok", timeout=10)
+        if cache.get(key) != "ok":
+            raise RuntimeError("Cache readiness probe failed")
+        cache.delete(key)
     except Exception:
-        logger.exception("Health check database probe failed.")
+        logger.exception("Health check dependency probe failed.")
         return JsonResponse({"status": "error"}, status=503)
     return JsonResponse({"status": "ok"})
 
@@ -52,6 +60,12 @@ urlpatterns = [
     path("auth/signup/", auth_views.signup_view, name="signup"),
     path("auth/login/", auth_views.login_view, name="login"),
     path("auth/logout/", auth_views.logout_view, name="logout"),
+    path("auth/email/", account_views.account_email_view, name="account_email"),
+    path("auth/email/verify/<str:token>/", account_views.verify_account_email_view, name="verify_account_email"),
+    path("auth/reset/", account_views.RateLimitedPasswordResetView.as_view(), name="password_reset"),
+    path("auth/reset/done/", django_auth_views.PasswordResetDoneView.as_view(), name="password_reset_done"),
+    path("auth/reset/<uidb64>/<token>/", django_auth_views.PasswordResetConfirmView.as_view(), name="password_reset_confirm"),
+    path("auth/reset/complete/", django_auth_views.PasswordResetCompleteView.as_view(), name="password_reset_complete"),
     path("create/", builder_views.create_portfolio_view, name="create_portfolio"),
     path("api/check-slug/", builder_views.check_slug_api, name="check_slug_api"),
     path("dashboard/", builder_views.dashboard_view, name="dashboard"),

@@ -3,8 +3,7 @@
 from collections.abc import Callable
 
 from django.conf import settings
-from django.core.exceptions import DisallowedHost
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponsePermanentRedirect
 
 from apps.portfolios.services import extract_subdomain_slug
 
@@ -60,13 +59,17 @@ class SubdomainRoutingMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
         """Route tenant subdomain hosts to config.subdomain_urls."""
-        try:
-            host = request.get_host()
-        except DisallowedHost:
-            host = ""
+        host = request.get_host()
+        clean_host = host.split(":", 1)[0].lower().rstrip(".")
+        base = settings.BASE_DOMAIN.lower().rstrip(".")
         slug = extract_subdomain_slug(host, settings.BASE_DOMAIN)
         setattr(request, "portfolio_slug", slug)
-        if slug is not None:
+        # ALLOWED_HOSTS must use a wildcard for tenant DNS; do not accidentally
+        # serve the main authentication application on reserved or nested hosts.
+        if clean_host.endswith(f".{base}"):
+            if clean_host == f"www.{base}" and request.method in {"GET", "HEAD"}:
+                return HttpResponsePermanentRedirect(f"{settings.MAIN_SITE_URL}{request.get_full_path()}")
+            setattr(request, "is_portfolio_host", True)
             request.urlconf = "config.subdomain_urls"
         return self.get_response(request)
 
@@ -81,7 +84,7 @@ class SecurityHeadersMiddleware:
     def __call__(self, request: HttpRequest) -> HttpResponse:
         """Set CSP, nosniff, referrer, and permissions headers on every response."""
         response = self.get_response(request)
-        if getattr(request, "portfolio_slug", None):
+        if getattr(request, "is_portfolio_host", False):
             csp = _SUBDOMAIN_CSP
         elif request.path.startswith("/billing/checkout/"):
             csp = _BILLING_CSP

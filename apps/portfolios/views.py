@@ -3,6 +3,7 @@
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
+from django.utils import timezone
 from django.views.decorators.http import require_safe
 
 from apps.portfolios.models import Portfolio, SLUG_PATTERN
@@ -66,7 +67,8 @@ def _render_live_portfolio(
         "main_site_url": settings.MAIN_SITE_URL,
     }
     response = render(request, get_theme_template(portfolio.theme), context, status=200)
-    response["Cache-Control"] = "no-cache"
+    # Public data may become private immediately on expiry, deletion or suspension.
+    response["Cache-Control"] = "no-store"
     return response
 
 
@@ -89,9 +91,11 @@ def public_portfolio_view(request: HttpRequest) -> HttpResponse:
 def subdomain_robots_txt(request: HttpRequest) -> HttpResponse:
     """Return a clean robots.txt allowing live portfolios and blocking indexing elsewhere."""
     slug = getattr(request, "portfolio_slug", None)
-    is_live = bool(slug) and Portfolio.objects.filter(slug=slug, status=Portfolio.Status.ACTIVE).exists()
+    is_live = bool(slug) and Portfolio.objects.filter(slug=slug, status=Portfolio.Status.ACTIVE, expires_at__gt=timezone.now()).exists()
     body = "User-agent: *\nAllow: /\n" if is_live else "User-agent: *\nDisallow: /\n"
-    return HttpResponse(body, content_type="text/plain; charset=utf-8")
+    response = HttpResponse(body, content_type="text/plain; charset=utf-8")
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 def subdomain_error_400(request: HttpRequest, exception: Exception | None = None) -> HttpResponse:

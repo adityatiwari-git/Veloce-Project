@@ -1,5 +1,5 @@
 <footer class="viral-footer" aria-label="Platform attribution">
-  <a class="viral-footer-link" href="{{ main_site_url }}/?ref={{ portfolio.slug|urlencode }}">
+  {% if is_preview %}<span class="viral-footer-link">Built with {{ site_name }}</span>{% else %}<a class="viral-footer-link" href="{{ main_site_url }}/?ref={{ portfolio.slug|urlencode }}">
     Built with {{ site_name }}
-  </a>
+  </a>{% endif %}
 </footer>

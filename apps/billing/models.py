@@ -53,11 +53,19 @@ class PaymentOrder(models.Model):
         choices=DurationDays.choices,
     )
     is_paid = models.BooleanField(default=False, db_index=True)
+    requires_review = models.BooleanField(default=False, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     paid_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["razorpay_payment_id"],
+                condition=~models.Q(razorpay_payment_id=""),
+                name="unique_nonblank_razorpay_payment_id",
+            ),
+        ]
 
     def __str__(self) -> str:
         """Return a concise summary of the payment order."""
@@ -77,6 +85,8 @@ class PaymentOrder(models.Model):
             raise ValidationError("amount_paise must be greater than zero.")
         if self.duration_days not in self.DurationDays.values:
             raise ValidationError("duration_days must be 30, 60, 90, or 120.")
+        if self.user_id and self.portfolio_id and self.portfolio.owner_id != self.user_id:
+            raise ValidationError("The order account must own its portfolio.")
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Auto-populate portfolio_slug_snapshot when saving new orders."""

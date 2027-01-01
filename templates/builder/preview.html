@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Studio — {{ portfolio.slug }}.{{ display_domain }}{% endblock %}
 {% block content %}
 <section class="container container-wide" style="padding-block:1.5rem 3rem;">
@@ -13,7 +14,7 @@
     <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
       <button type="button" class="btn btn-secondary btn-sm is-active" id="frame-desktop" aria-pressed="true" style="border-color:var(--accent);">Desktop</button>
       <button type="button" class="btn btn-secondary btn-sm" id="frame-mobile" aria-pressed="false">Mobile</button>
-      <button type="button" class="btn btn-secondary btn-sm" data-open-overlay="regen-modal">Regenerate PDF</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-open-overlay="regen-modal" {% if generations_remaining == 0 or portfolio.status == 'SUSPENDED' %}disabled{% endif %}>Regenerate PDF</button>
       {% if portfolio.is_live %}
         <button type="button" class="btn btn-secondary btn-sm" data-copy-text="{{ live_url }}">Copy link</button>
       {% endif %}
@@ -28,16 +29,17 @@
       {% endif %}
     </div>
   </div>
+  <p class="field-hint" style="margin:0 0 1rem;">Review generated details before publishing. Email, location, and other information on a live portfolio are public; remove anything sensitive{% if portfolio.is_live %}. Saved edits to your live site are public immediately{% endif %}.</p>
 
   <div class="studio-layout">
     <aside class="studio-sidebar" data-tab-group>
       <div class="tabs" role="tablist" aria-label="Studio editor tabs" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);">
-        <button type="button" id="stab-design" role="tab" aria-selected="true" tabindex="0" class="tab-btn is-active" data-tab-target="design">Design</button>
-        <button type="button" id="stab-content" role="tab" aria-selected="false" tabindex="-1" class="tab-btn" data-tab-target="content">Content</button>
-        <button type="button" id="stab-json" role="tab" aria-selected="false" tabindex="-1" class="tab-btn" data-tab-target="json">JSON</button>
+        <button type="button" id="stab-design" role="tab" aria-controls="studio-design" aria-selected="true" tabindex="0" class="tab-btn is-active" data-tab-target="design">Design</button>
+        <button type="button" id="stab-content" role="tab" aria-controls="studio-content" aria-selected="false" tabindex="-1" class="tab-btn" data-tab-target="content">Content</button>
+        <button type="button" id="stab-json" role="tab" aria-controls="studio-json" aria-selected="false" tabindex="-1" class="tab-btn" data-tab-target="json">JSON</button>
       </div>
 
-      <div role="tabpanel" aria-labelledby="stab-design" class="tab-pane is-active" data-tab-pane="design">
+      <div role="tabpanel" id="studio-design" aria-labelledby="stab-design" class="tab-pane is-active" data-tab-pane="design">
         <p class="section-mini-title" style="margin-top:0.25rem;">Layout theme</p>
         <div class="theme-grid" role="group" aria-label="Layout theme">
           {% for value, label in themes %}
@@ -76,13 +78,13 @@
         </div>
       </div>
 
-      <div role="tabpanel" aria-labelledby="stab-content" class="tab-pane" data-tab-pane="content" hidden>
+      <div role="tabpanel" id="studio-content" aria-labelledby="stab-content" class="tab-pane" data-tab-pane="content" hidden>
         <div id="visual-error" class="alert alert-error" role="alert" style="display:none;"></div>
         <div class="field"><label for="ed_name">Full name</label><input id="ed_name" type="text" maxlength="80"></div>
         <div class="field"><label for="ed_headline">Headline</label><input id="ed_headline" type="text" maxlength="140"></div>
         <div class="grid grid-2">
-          <div class="field"><label for="ed_location">Location</label><input id="ed_location" type="text" maxlength="80"></div>
-          <div class="field"><label for="ed_email">Email</label><input id="ed_email" type="email" maxlength="120"></div>
+          <div class="field"><label for="ed_location">Public location</label><input id="ed_location" type="text" maxlength="80"></div>
+          <div class="field"><label for="ed_email">Public email</label><input id="ed_email" type="email" maxlength="120"></div>
         </div>
         <div class="field"><label for="ed_orcid">ORCID URL (optional)</label><input id="ed_orcid" type="url" placeholder="https://orcid.org/0000-0000-0000-0000"></div>
         <div class="field"><label for="ed_bio">Short bio</label><textarea id="ed_bio" maxlength="600"></textarea></div>
@@ -107,7 +109,7 @@
         <button type="button" id="save-visual-btn" class="btn btn-primary" style="width:100%;margin-top:0.85rem;">Save content changes</button>
       </div>
 
-      <div role="tabpanel" aria-labelledby="stab-json" class="tab-pane" data-tab-pane="json" hidden>
+      <div role="tabpanel" id="studio-json" aria-labelledby="stab-json" class="tab-pane" data-tab-pane="json" hidden>
         <p class="field-hint" style="margin:0 0 0.7rem;">Power-user editor. Every save is validated through our schema and https-only link filter.</p>
         <div id="inline-error" class="alert alert-error" role="alert" style="display:none;"></div>
         <div class="field">
@@ -125,13 +127,13 @@
         <span class="field-hint" style="margin:0;">Live preview</span>
       </div>
       <div class="studio-frame-wrap">
-        <iframe id="preview-frame" class="preview-frame" src="/preview/{{ portfolio.pk }}/render/" title="Portfolio preview"></iframe>
+        <iframe id="preview-frame" class="preview-frame" src="/preview/{{ portfolio.pk }}/render/" data-design-url="/preview/{{ portfolio.pk }}/design/" data-edit-url="/preview/{{ portfolio.pk }}/edit/" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="Portfolio preview"></iframe>
       </div>
     </div>
   </div>
 </section>
 
-<div id="regen-modal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="regen-title">
+<div id="regen-modal" class="overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="regen-title">
   <div class="modal-panel">
     <h2 id="regen-title" style="margin:0 0 0.4rem;font-size:1.2rem;">Regenerate from PDF</h2>
     <p class="field-hint" style="margin:0 0 1rem;">{{ generations_remaining }} of {{ max_free_generations }} free generations remaining.</p>
@@ -139,7 +141,8 @@
       {% csrf_token %}
       <div class="field">
         <label for="regen_pdf">Resume PDF</label>
-        <input id="regen_pdf" name="resume_pdf" type="file" accept=".pdf,application/pdf" required>
+        <input id="regen_pdf" name="resume_pdf" type="file" accept=".pdf,application/pdf" required aria-describedby="regen-pdf-hint">
+        <p id="regen-pdf-hint" class="field-hint">Regeneration replaces existing portfolio content. Your PDF is sent to Google Gemini to extract structured fields. Review the result before sharing it publicly.</p>
       </div>
       <div class="field">
         <label for="regen_vibe">Style note</label>
@@ -154,231 +157,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script>
-(function () {
-  const frame = document.getElementById("preview-frame");
-  const jsonBox = document.getElementById("inline-json");
-  const desktopBtn = document.getElementById("frame-desktop");
-  const mobileBtn = document.getElementById("frame-mobile");
-  let siteState = {};
-  let contentDirty = false;
-  let jsonDirty = false;
-  let inFlight = false;
-  let savedScrollY = 0;
-
-  try {
-    const parsed = JSON.parse(jsonBox.value || "{}");
-    siteState = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch (_e) { siteState = {}; }
-
-  window.addEventListener("beforeunload", (e) => {
-    if (contentDirty || jsonDirty) { e.preventDefault(); e.returnValue = ""; }
-  });
-  jsonBox.addEventListener("input", () => { jsonDirty = true; });
-  document.querySelector('[data-tab-pane="content"]').addEventListener("input", () => { contentDirty = true; });
-
-  const setViewport = (isMobile) => {
-    frame.classList.toggle("is-mobile", isMobile);
-    desktopBtn.setAttribute("aria-pressed", String(!isMobile));
-    mobileBtn.setAttribute("aria-pressed", String(isMobile));
-    desktopBtn.style.borderColor = isMobile ? "" : "var(--accent)";
-    mobileBtn.style.borderColor = isMobile ? "var(--accent)" : "";
-  };
-  desktopBtn.addEventListener("click", () => setViewport(false));
-  mobileBtn.addEventListener("click", () => setViewport(true));
-
-  frame.addEventListener("load", () => {
-    frame.classList.remove("is-fading");
-    try { frame.contentWindow.scrollTo(0, savedScrollY); } catch (_e) {}
-  });
-
-  function reloadFrame(msg) {
-    try { savedScrollY = frame.contentWindow.scrollY || 0; } catch (_e) { savedScrollY = 0; }
-    frame.classList.add("is-fading");
-    frame.contentWindow.location.reload();
-    if (msg) window.veloce.showToast(msg);
-  }
-
-  async function postJsonForm(url, params) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "X-CSRFToken": window.veloce.getCsrfToken(), "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams(params),
-    });
-    const ct = res.headers.get("content-type") || "";
-    const data = ct.includes("application/json") ? await res.json() : { error: "Unexpected server response." };
-    return { ok: res.ok, data };
-  }
-
-  async function saveDesign(params, activeBtn, groupSelector) {
-    if (inFlight) return;
-    inFlight = true;
-    try {
-      const { ok, data } = await postJsonForm("/preview/{{ portfolio.pk }}/design/", params);
-      if (ok) {
-        document.querySelectorAll(groupSelector).forEach((b) => {
-          const active = b === activeBtn;
-          b.classList.toggle("is-active", active);
-          b.setAttribute("aria-pressed", String(active));
-        });
-        siteState.design = data.design;
-        if (!jsonDirty) jsonBox.value = JSON.stringify(siteState, null, 2);
-        reloadFrame("Look updated.");
-      } else {
-        window.veloce.showToast(data.error || "Could not update design.", true);
-      }
-    } catch (_e) {
-      window.veloce.showToast("Network error while saving design.", true);
-    } finally {
-      inFlight = false;
-    }
-  }
-
-  document.querySelectorAll("[data-design-theme]").forEach((b) => b.addEventListener("click", () => saveDesign({ theme: b.dataset.designTheme }, b, "[data-design-theme]")));
-  document.querySelectorAll("[data-design-accent]").forEach((b) => b.addEventListener("click", () => saveDesign({ accent: b.dataset.designAccent }, b, "[data-design-accent]")));
-  document.querySelectorAll("[data-design-surface]").forEach((b) => b.addEventListener("click", () => saveDesign({ surface: b.dataset.designSurface }, b, "[data-design-surface]")));
-  document.querySelectorAll("[data-design-font]").forEach((b) => b.addEventListener("click", () => saveDesign({ font_pair: b.dataset.designFont }, b, "[data-design-font]")));
-
-  function mkField(label, val, cls, isArea) {
-    const wrap = document.createElement("div");
-    wrap.className = "field";
-    wrap.style.marginBottom = "0.55rem";
-    const lbl = document.createElement("label");
-    lbl.textContent = label;
-    const inp = document.createElement(isArea ? "textarea" : "input");
-    if (!isArea) inp.type = "text";
-    else inp.style.minHeight = "62px";
-    inp.className = cls;
-    inp.value = val || "";
-    wrap.appendChild(lbl);
-    wrap.appendChild(inp);
-    return wrap;
-  }
-
-  function addRepeatCard(containerId, title, fields, values) {
-    const box = document.getElementById(containerId);
-    const card = document.createElement("div");
-    card.className = "repeat-item";
-    const head = document.createElement("div");
-    head.className = "repeat-head";
-    const span = document.createElement("span");
-    span.textContent = title;
-    const rm = document.createElement("button");
-    rm.type = "button";
-    rm.className = "mini-remove";
-    rm.textContent = "Remove";
-    rm.addEventListener("click", () => { card.remove(); contentDirty = true; });
-    head.appendChild(span);
-    head.appendChild(rm);
-    card.appendChild(head);
-    const v = values && typeof values === "object" ? values : {};
-    fields.forEach(([key, label, isArea]) => {
-      const val = key === "title" && !v.title && v.name ? v.name : v[key];
-      card.appendChild(mkField(label, val, "f-" + key, !!isArea));
-    });
-    box.appendChild(card);
-  }
-
-  const defs = {
-    "ed-links": ["Link", [["label", "Label"], ["url", "URL (https://)"]]],
-    "ed-projects": ["Project", [["title", "Title"], ["url", "URL (https://)"], ["description", "Description", true]]],
-    "ed-experience": ["Experience", [["role", "Role"], ["company", "Company"], ["period", "Period"], ["summary", "Summary", true]]],
-    "ed-education": ["Education", [["degree", "Degree"], ["institution", "Institution"], ["period", "Period"]]],
-    "ed-publications": ["Publication", [["title", "Title"], ["venue", "Venue"], ["year", "Year"], ["url", "DOI / PDF URL"]]],
-  };
-
-  function hydrateVisual() {
-    document.getElementById("ed_name").value = siteState.name || "";
-    document.getElementById("ed_headline").value = siteState.headline || "";
-    document.getElementById("ed_location").value = siteState.location || "";
-    document.getElementById("ed_email").value = siteState.email || "";
-    document.getElementById("ed_orcid").value = siteState.orcid_url || "";
-    document.getElementById("ed_bio").value = siteState.bio || "";
-    document.getElementById("ed_skills").value = Array.isArray(siteState.skills) ? siteState.skills.join(", ") : "";
-    document.getElementById("ed_coursework").value = Array.isArray(siteState.coursework) ? siteState.coursework.join(", ") : "";
-    const map = [["ed-links", "links"], ["ed-projects", "projects"], ["ed-experience", "experience"], ["ed-education", "education"], ["ed-publications", "publications"]];
-    map.forEach(([cid, key]) => {
-      document.getElementById(cid).replaceChildren();
-      const items = Array.isArray(siteState[key]) ? siteState[key] : [];
-      items.forEach((item) => {
-        const normalized = key === "education" && typeof item === "string" ? { degree: item } : item;
-        if (normalized && typeof normalized === "object") addRepeatCard(cid, defs[cid][0], defs[cid][1], normalized);
-      });
-    });
-  }
-  hydrateVisual();
-
-  [["add-link-btn", "ed-links"], ["add-project-btn", "ed-projects"], ["add-exp-btn", "ed-experience"], ["add-edu-btn", "ed-education"], ["add-pub-btn", "ed-publications"]].forEach(([bid, cid]) => {
-    document.getElementById(bid).addEventListener("click", () => { addRepeatCard(cid, defs[cid][0], defs[cid][1]); contentDirty = true; });
-  });
-
-  function readRepeat(containerId) {
-    const fields = defs[containerId][1];
-    return Array.from(document.querySelectorAll("#" + containerId + " .repeat-item")).map((card) => {
-      const obj = {};
-      fields.forEach(([key]) => { obj[key] = (card.querySelector(".f-" + key) || {}).value || ""; });
-      return obj;
-    });
-  }
-
-  async function persistSiteJson(payloadText, errId, btnId) {
-    if (inFlight) return;
-    inFlight = true;
-    const btn = document.getElementById(btnId);
-    const errBox = document.getElementById(errId);
-    errBox.style.display = "none";
-    if (btn) btn.disabled = true;
-    try {
-      const { ok, data } = await postJsonForm("/preview/{{ portfolio.pk }}/edit/", { site_json: payloadText });
-      if (ok) {
-        siteState = data.site_json;
-        jsonBox.value = JSON.stringify(siteState, null, 2);
-        contentDirty = false;
-        jsonDirty = false;
-        hydrateVisual();
-        reloadFrame("Changes saved.");
-      } else {
-        errBox.textContent = data.error || "Could not save edits.";
-        errBox.style.display = "block";
-      }
-    } catch (_e) {
-      errBox.textContent = "Network error while saving changes.";
-      errBox.style.display = "block";
-    } finally {
-      if (btn) btn.disabled = false;
-      inFlight = false;
-    }
-  }
-
-  document.getElementById("save-visual-btn").addEventListener("click", () => {
-    const payload = {
-      name: document.getElementById("ed_name").value,
-      headline: document.getElementById("ed_headline").value,
-      location: document.getElementById("ed_location").value,
-      email: document.getElementById("ed_email").value,
-      orcid_url: document.getElementById("ed_orcid").value,
-      bio: document.getElementById("ed_bio").value,
-      skills: document.getElementById("ed_skills").value.split(",").map((s) => s.trim()).filter(Boolean),
-      coursework: document.getElementById("ed_coursework").value.split(",").map((s) => s.trim()).filter(Boolean),
-      design: siteState.design || { accent: "cobalt", surface: "paper", font_pair: "modern" },
-      links: readRepeat("ed-links"),
-      projects: readRepeat("ed-projects"),
-      experience: readRepeat("ed-experience"),
-      education: readRepeat("ed-education"),
-      publications: readRepeat("ed-publications"),
-    };
-    persistSiteJson(JSON.stringify(payload), "visual-error", "save-visual-btn");
-  });
-
-  document.getElementById("save-inline-btn").addEventListener("click", () => {
-    persistSiteJson(jsonBox.value, "inline-error", "save-inline-btn");
-  });
-
-  const regenForm = document.getElementById("regen-form");
-  const regenSubmit = document.getElementById("regen-submit");
-  if (regenForm && regenSubmit) {
-    regenForm.addEventListener("submit", () => { regenSubmit.disabled = true; });
-  }
-})();
-</script>
+<script src="{% static 'js/preview.js' %}" defer></script>
 {% endblock %}

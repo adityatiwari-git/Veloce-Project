@@ -35,7 +35,7 @@
                 <td>{{ order.portfolio_slug_snapshot|default:order.portfolio.slug }}</td>
                 <td>{{ order.duration_days }} days</td>
                 <td>{{ order.amount_inr_display }}</td>
-                <td>{% if order.is_paid %}<span class="pill pill-live">Paid</span>{% else %}<span class="pill pill-draft">Pending</span>{% endif %}</td>
+                <td>{% if order.requires_review %}<span class="pill pill-draft">Paid — review needed</span>{% elif order.is_paid %}<span class="pill pill-live">Paid</span>{% else %}<span class="pill pill-draft">Pending</span>{% endif %}</td>
                 <td>{{ order.paid_at|default:order.created_at|date:"Y-m-d" }}</td>
               </tr>
             {% endfor %}

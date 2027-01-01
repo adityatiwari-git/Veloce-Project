@@ -4,14 +4,18 @@
 <section class="container container-narrow" style="padding-block:3rem 3.5rem;">
   <h1 style="margin:0 0 1rem;">Privacy Policy</h1>
   <div class="card">
+    {% if account_email_enabled %}<h2 style="font-size:1.05rem;">Account recovery</h2><p style="color:var(--muted);">A recovery email you verify is stored privately for account access and is not published with your portfolio. Verification and reset messages are sent through our configured email provider.</p>{% endif %}
     <h2 style="font-size:1.05rem;margin-top:0;">PDF handling and AI parsing</h2>
-    <p style="color:var(--muted);">Uploaded resume PDFs (up to 5 MB) are buffered in memory, sent over HTTPS to Google Gemini solely to extract structured JSON portfolio fields, and discarded immediately after extraction. {{ site_name }} does not save PDF files to disk or database storage.</p>
+    <p style="color:var(--muted);">Uploaded resume PDFs (up to 5 MB) are sent to Google Gemini over HTTPS to extract structured portfolio fields. {{ site_name }} does not retain the original PDF in its database. The extracted fields are saved as your portfolio. Data sent to Gemini is also subject to Google's applicable service terms and data-handling policies. You may enter your details manually instead.</p>
+    <h2 style="font-size:1.05rem;">Public portfolios</h2>
+    <p style="color:var(--muted);">When you publish a portfolio, its content (including any optional email, location, publications, and other personal details) becomes publicly accessible and may be indexed by search engines or copied by visitors. Review and remove private details before publishing. Saved changes to live portfolios are visible without another purchase.</p>
     <h2 style="font-size:1.05rem;">Payments and billing records</h2>
     <p style="color:var(--muted);">One-time UPI payments are processed by Razorpay. We store order IDs, payment IDs, duration, and paise amounts for receipts and accounting. Portfolios linked to billing orders are protected from automatic deletion.</p>
     <h2 style="font-size:1.05rem;">Retention and expiry</h2>
-    <p style="color:var(--muted);">When a portfolio expires, public visitors see a paused screen without your resume details. Draft and expired data stays saved for a 60-day grace period so you can renew before cleanup.</p>
+    <p style="color:var(--muted);">When a portfolio expires, public visitors see a paused screen without your resume details. Expired unbilled portfolios may be removed by scheduled cleanup after a 60-day grace period. Accounts, drafts, and billing-linked records may be retained longer.</p>
     <h2 style="font-size:1.05rem;">Analytics, cookies, and rate limiting</h2>
-    <p style="color:var(--muted);margin-bottom:0;">Essential session and CSRF cookies keep your account secure. We record lightweight product funnel events and footer referral clicks (slug and path only — no raw IP addresses). Rate-limit counters use a short-lived keyed hash in cache memory.</p>
+    <p style="color:var(--muted);">Essential session and CSRF cookies keep your account secure. We record product funnel events and footer referral counts, and use short-lived rate-limit counters. Public and studio pages may load fonts from Google Fonts. External portfolio links take users to services governed by their own privacy policies.</p>
+    {% if support_email %}<h2 style="font-size:1.05rem;">Privacy requests</h2><p style="color:var(--muted);margin-bottom:0;">For access, correction, removal, or privacy concerns, contact <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>{% endif %}
   </div>
 </section>
 {% endblock %}

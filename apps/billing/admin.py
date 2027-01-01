@@ -20,10 +20,11 @@ class PaymentOrderAdmin(admin.ModelAdmin):
         "duration_days",
         "amount_inr",
         "is_paid",
+        "requires_review",
         "paid_at",
         "created_at",
     )
-    list_filter = ("is_paid", "duration_days")
+    list_filter = ("is_paid", "requires_review", "duration_days")
     list_select_related = ("portfolio", "user")
     search_fields = (
         "razorpay_order_id",
@@ -43,6 +44,7 @@ class PaymentOrderAdmin(admin.ModelAdmin):
         "amount_inr",
         "duration_days",
         "is_paid",
+        "requires_review",
         "created_at",
         "paid_at",
     )
@@ -81,4 +83,8 @@ class FreeTrialClaimAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         """Disallow modifying claimed trial records."""
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Prevent deleting lifetime trial claims via the admin interface."""
         return False
