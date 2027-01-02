@@ -97,7 +97,7 @@ def checkout_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
         "paid_checkout_available": payments_available() and not needs_verified_email,
         "needs_verified_email": needs_verified_email and payments_available(),
         "trial_used": trial_used,
-        "trial_eligible": not trial_used and not portfolio.is_live,
+        "trial_eligible": not getattr(settings, "LAUNCH_PREVIEW", False) and not trial_used and not portfolio.is_live,
     }
     return render(request, "billing/checkout.html", ctx)
 

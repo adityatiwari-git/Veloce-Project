@@ -30,6 +30,7 @@ def payments_available() -> bool:
     """Expose paid checkout only after explicit opt-in and complete credentials."""
     return bool(
         getattr(settings, "PAYMENTS_ENABLED", False)
+        and not getattr(settings, "LAUNCH_PREVIEW", False)
         and settings.RAZORPAY_KEY_ID
         and settings.RAZORPAY_KEY_SECRET
         and settings.RAZORPAY_WEBHOOK_SECRET
@@ -159,6 +160,8 @@ def start_free_trial(user: Any, portfolio: Portfolio) -> FreeTrialClaim:
     """Atomically claim the account's one-time free trial and activate for 3 days."""
     from apps.portfolios.analytics import record_event
 
+    if getattr(settings, "LAUNCH_PREVIEW", False):
+        raise PaymentError("Public portfolio hosting is not enabled in this preview.")
     trial_days = settings.PLAN_TRIAL_DAYS
     with transaction.atomic():
         locked = _lock_user_portfolio(user, portfolio)

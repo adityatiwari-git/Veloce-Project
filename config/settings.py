@@ -172,7 +172,8 @@ else:
                              "use_tls": _smtp_tls, "use_ssl": _smtp_ssl, "timeout": 15}} if (_smtp_host or not DEBUG) else {}),
         }
     }
-BASE_DOMAIN: str = _normalize_base_domain(os.getenv("BASE_DOMAIN", "lvh.me" if DEBUG else ""))
+LAUNCH_PREVIEW = _get_bool("LAUNCH_PREVIEW", default=False)
+BASE_DOMAIN: str = _normalize_base_domain(os.getenv("BASE_DOMAIN") or ("lvh.me" if DEBUG else os.getenv("RENDER_EXTERNAL_HOSTNAME", "")))
 _raw_display = os.getenv("DISPLAY_DOMAIN", "").strip()
 DISPLAY_DOMAIN: str = _normalize_base_domain(_raw_display) if _raw_display else ("veloce.in" if DEBUG else BASE_DOMAIN)
 if not DEBUG and DISPLAY_DOMAIN != BASE_DOMAIN:

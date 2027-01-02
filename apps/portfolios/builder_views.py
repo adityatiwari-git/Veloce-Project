@@ -265,7 +265,7 @@ def create_portfolio_view(request: HttpRequest) -> HttpResponse:
             return redirect("billing_checkout", portfolio_id=existing.pk)
         return redirect("dashboard")
     error = ""
-    posted: dict[str, Any] = {}
+    posted: dict[str, Any] = {"mode": "manual"} if getattr(settings, "LAUNCH_PREVIEW", False) and not settings.GEMINI_API_KEY else {}
     if request.method == "POST":
         portfolio, error = _handle_create_post(request)
         if portfolio is not None:
@@ -335,7 +335,7 @@ def preview_view(request: HttpRequest, portfolio_id: int) -> HttpResponse:
     remaining = max(0, settings.MAX_FREE_GENERATIONS - portfolio.generation_count)
     safe_site = sanitize_site_data(portfolio.site_json)
     editor_payload = {k: v for k, v in safe_site.items() if k not in {"design_vars", "display_name", "initial"}}
-    trial_eligible = not has_used_free_trial(request.user) and not portfolio.is_live and portfolio.status != Portfolio.Status.SUSPENDED
+    trial_eligible = not getattr(settings, "LAUNCH_PREVIEW", False) and not has_used_free_trial(request.user) and not portfolio.is_live and portfolio.status != Portfolio.Status.SUSPENDED
     context = {
         "portfolio": portfolio,
         "themes": Portfolio.Theme.choices,
