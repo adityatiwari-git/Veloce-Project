@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Recovery email - {{ site_name }}{% endblock %}
+{% block content %}
+<section class="container container-narrow" style="padding-block:3rem;">
+  <h1>Recovery email</h1>
+  <div class="card">
+    {% if identity.verified_at %}
+      <p><strong>Verified:</strong> {{ identity.email }}</p>
+      <p>This address is private and is used to recover access to your account. It does not appear on your portfolio.</p>
+      {% if support_email %}<p>To change a verified address, contact <a href="mailto:{{ support_email }}">support</a>.</p>{% endif %}
+    {% else %}
+      <p>Verify an email address you control before purchasing hosting. It will not be published on your portfolio.</p>
+      <form method="post">{% csrf_token %}
+        {{ form.as_p }}
+        <button class="btn btn-primary" type="submit">Send verification email</button>
+      </form>
+    {% endif %}
+    <p><a href="{% url 'dashboard' %}">Back to dashboard</a></p>
+  </div>
+</section>
+{% endblock %}

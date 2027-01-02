@@ -6,6 +6,7 @@
     <div>
       <h1 style="margin:0;font-family:var(--font-serif);font-weight:400;font-size:2.35rem;">Your portfolios</h1>
       <p style="margin:0.15rem 0 0;color:var(--muted);font-size:0.95rem;">Manage drafts, live links, styling, and renewals in one place.</p>
+      {% if account_email_enabled %}<a href="{% url 'account_email' %}" class="field-hint">Recovery email and account security</a>{% endif %}
     </div>
     {% if can_create %}
       <a href="/create/" class="btn btn-primary">New portfolio</a>
@@ -86,7 +87,7 @@
   {% endif %}
 </section>
 
-<div id="delete-modal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+<div id="delete-modal" class="overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="delete-title">
   <div class="modal-panel">
     <h2 id="delete-title" style="margin:0 0 0.5rem;font-size:1.25rem;">Delete <span data-delete-slug-label>portfolio</span>?</h2>
     <p style="margin:0 0 1.35rem;color:var(--muted);font-size:0.94rem;">This removes the draft permanently. Portfolios with billing orders attached are preserved for accounting.</p>

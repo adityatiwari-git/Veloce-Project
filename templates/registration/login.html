@@ -26,6 +26,7 @@
       </div>
       <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Log in</button>
     </form>
+    {% if account_email_enabled %}<p class="field-hint" style="text-align:center"><a href="{% url 'password_reset' %}">Forgot your password?</a></p>{% endif %}
     <p class="field-hint" style="margin-top:1.25rem;text-align:center;">
       New to {{ site_name }}? <a href="/auth/signup/{% if next %}?next={{ next|urlencode }}{% endif %}">Create a free account</a>
     </p>

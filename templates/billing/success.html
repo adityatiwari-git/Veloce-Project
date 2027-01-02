@@ -6,7 +6,7 @@
     <span class="pill pill-live" style="margin-bottom:0.85rem;">Live now</span>
     <h1 style="margin:0 0 0.45rem;font-family:var(--font-serif);font-weight:400;font-size:2.2rem;">Your portfolio is live</h1>
     <p style="margin:0 0 1.4rem;color:var(--muted);">
-      Added {{ order.duration_days }} days at <code class="code-wrap">{{ portfolio.slug }}.{{ display_domain }}</code>{% if portfolio.expires_at %} &mdash; active until {{ portfolio.expires_at|date:"Y-m-d" }} (UTC){% endif %}.
+      {% if activated %}Added {{ order.duration_days }} days at{% else %}Payment already recorded for{% endif %} <code class="code-wrap">{{ portfolio.slug }}.{{ display_domain }}</code>{% if portfolio.expires_at %} &mdash; active until {{ portfolio.expires_at|date:"Y-m-d" }} (UTC){% endif %}.
       <br>Order: <code class="code-wrap">{{ order.razorpay_order_id }}</code>{% if order.razorpay_payment_id %} &middot; Payment: <code class="code-wrap">{{ order.razorpay_payment_id }}</code>{% endif %}
     </p>
     <div style="display:flex;flex-wrap:wrap;gap:0.65rem;">

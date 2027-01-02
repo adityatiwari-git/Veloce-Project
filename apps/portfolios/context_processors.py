@@ -24,6 +24,10 @@ def site_globals(request: HttpRequest) -> dict[str, Any]:
     display_domain = getattr(settings, "DISPLAY_DOMAIN", settings.BASE_DOMAIN)
     return {
         "site_name": settings.SITE_NAME,
+        "launch_preview": getattr(settings, "LAUNCH_PREVIEW", False),
+        "pdf_available": bool(settings.GEMINI_API_KEY),
+        "support_email": getattr(settings, "SUPPORT_EMAIL", ""),
+        "account_email_enabled": getattr(settings, "ACCOUNT_EMAIL_ENABLED", False),
         "base_domain": settings.BASE_DOMAIN,
         "display_domain": display_domain,
         "is_local_domain_alias": bool(settings.DEBUG and display_domain != settings.BASE_DOMAIN),

@@ -29,6 +29,11 @@
   {% endif %}
 
   {% if plans %}
+    {% if needs_verified_email %}
+      <div class="alert alert-info" role="status"><a href="{% url 'account_email' %}">Verify your recovery email</a> before buying a hosting pass.</div>
+    {% elif not paid_checkout_available and not dev_fallback %}
+      <div class="alert alert-info" role="status">Paid checkout is temporarily unavailable. You can still prepare your portfolio.</div>
+    {% endif %}
     <div class="grid grid-3">
       {% for plan in plans %}
         <div class="card price-card card-hover {% if plan.badge == 'Most popular' or plan.is_intro %}is-featured{% endif %}">
@@ -47,12 +52,14 @@
               <input type="hidden" name="duration_days" value="{{ plan.duration_days }}">
               <button type="submit" class="btn {% if plan.badge == 'Most popular' %}btn-primary{% else %}btn-secondary{% endif %}" style="width:100%;">Complete Test Payment (Local Dev Only)</button>
             </form>
-          {% else %}
+          {% elif paid_checkout_available %}
             <form method="post" action="/billing/checkout/{{ portfolio.pk }}/" style="margin-top:auto;">
               {% csrf_token %}
               <input type="hidden" name="duration_days" value="{{ plan.duration_days }}">
               <button type="submit" class="btn {% if plan.badge == 'Most popular' %}btn-primary{% else %}btn-secondary{% endif %}" style="width:100%;">Pay &#8377;{{ plan.display_inr }} via UPI</button>
             </form>
+          {% else %}
+            <button type="button" class="btn btn-secondary" style="width:100%;margin-top:auto;" disabled>Paid checkout unavailable</button>
           {% endif %}
         </div>
       {% endfor %}

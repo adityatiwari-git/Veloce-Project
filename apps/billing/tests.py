@@ -92,7 +92,8 @@ class PaymentOrderTests(TestCase):
 
 
 @override_settings(
-    RAZORPAY_KEY_ID="rzp_test_123",
+    PAYMENTS_ENABLED=True,
+    RAZORPAY_KEY_ID="rzp_live_123",
     RAZORPAY_KEY_SECRET="rzp_secret_123",
     RAZORPAY_WEBHOOK_SECRET="wh_secret_123",
     PLAN_30D_PAISE=900,
@@ -119,7 +120,7 @@ class BillingWorkflowTests(TestCase):
     @patch("apps.billing.services._get_razorpay_client")
     def test_create_razorpay_order_uses_sdk_and_refuses_suspended(self, mock_cli: MagicMock) -> None:
         """Create remote Razorpay order and refuse suspended portfolios."""
-        mock_cli.return_value.order.create.return_value = {"id": "order_remote_99"}
+        mock_cli.return_value.order.create.return_value = {"id": "order_remote_99", "amount": 1900, "currency": "INR"}
         created = create_razorpay_order(self.user, self.portfolio, 90)
         self.assertEqual(created.razorpay_order_id, "order_remote_99")
         self.assertEqual(created.amount_paise, 1900)
@@ -131,7 +132,7 @@ class BillingWorkflowTests(TestCase):
         """Reject invalid signatures and avoid double-stacking on duplicate webhooks."""
         payload = {
             "event": "payment.captured",
-            "payload": {"payment": {"entity": {"id": "pay_1", "order_id": "order_live_1", "amount": 900}}},
+            "payload": {"payment": {"entity": {"id": "pay_1", "order_id": "order_live_1", "amount": 900, "currency": "INR", "status": "captured"}}},
         }
         body = json.dumps(payload).encode("utf-8")
         bad = self.client.post("/billing/webhook/", body, content_type="application/json", HTTP_X_RAZORPAY_SIGNATURE="bad")
@@ -148,13 +149,17 @@ class BillingWorkflowTests(TestCase):
         self.portfolio.refresh_from_db()
         self.assertEqual(self.portfolio.expires_at, first_expiry)
 
-    def test_fulfill_rejects_amount_mismatch_and_suspended(self) -> None:
-        """Reject mismatched amounts and suspended portfolios during fulfillment."""
+    def test_fulfill_rejects_amount_mismatch_and_records_suspended_capture(self) -> None:
+        """Reject mismatched amounts and record captured suspended orders for review."""
         with self.assertRaises(PaymentError):
             fulfill_payment_order("order_live_1", "pay_bad", 100)
         self.portfolio.suspend()
-        with self.assertRaises(PaymentError):
-            fulfill_payment_order("order_live_1", "pay_sus", 900)
+        order, activated = fulfill_payment_order("order_live_1", "pay_sus", 900)
+        self.assertFalse(activated)
+        self.assertTrue(order.is_paid)
+        self.assertTrue(order.requires_review)
+        self.portfolio.refresh_from_db()
+        self.assertFalse(self.portfolio.is_live)
 
     def test_early_renewal_stacks_via_fulfill(self) -> None:
         """Stack 90 days onto existing future expiry when renewing early."""
@@ -245,3 +250,69 @@ class BillingWorkflowTests(TestCase):
         other_site = Portfolio.objects.create(owner=self.user, slug="other-intro")
         with self.assertRaises(PaymentError):
             _check_pending_intro_order(self.user, other_site, 900)
+
+    @override_settings(PAYMENTS_ENABLED=False)
+    @patch("apps.billing.services._get_razorpay_client")
+    def test_disabled_checkout_never_creates_provider_order(self, mock_cli: MagicMock) -> None:
+        """No new orders are created before an explicit payment launch opt-in."""
+        with self.assertRaises(PaymentError):
+            create_razorpay_order(self.user, self.portfolio, 60)
+        mock_cli.assert_not_called()
+        self.client.force_login(self.user)
+        response = self.client.get(f"/billing/checkout/{self.portfolio.pk}/")
+        self.assertContains(response, "Paid checkout unavailable")
+
+    @override_settings(DEBUG=False, RAZORPAY_KEY_ID="rzp_test_123")
+    def test_test_keys_cannot_enable_live_checkout(self) -> None:
+        """Reject accidental sandbox credentials in production."""
+        from apps.billing.services import payments_available
+
+        self.assertFalse(payments_available())
+
+    @patch("apps.billing.services._get_razorpay_client")
+    def test_checkout_signature_alone_does_not_activate(self, mock_cli: MagicMock) -> None:
+        """A correctly signed authorized but uncaptured payment is not a sale."""
+        mock_cli.return_value.payment.fetch.return_value = {"id": "pay_pending", "order_id": "order_live_1", "amount": 900, "currency": "INR", "status": "authorized"}
+        signature = hmac.new(b"rzp_secret_123", b"order_live_1|pay_pending", hashlib.sha256).hexdigest()
+        self.client.force_login(self.user)
+        data = {"razorpay_order_id": "order_live_1", "razorpay_payment_id": "pay_pending", "razorpay_signature": signature}
+        self.assertEqual(self.client.post("/billing/verify/", data).status_code, 302)
+        self.order.refresh_from_db()
+        self.assertFalse(self.order.is_paid)
+        self.portfolio.refresh_from_db()
+        self.assertFalse(self.portfolio.is_live)
+        mock_cli.return_value.payment.fetch.return_value["status"] = "captured"
+        self.assertEqual(self.client.post("/billing/verify/", data).status_code, 200)
+        self.order.refresh_from_db()
+        self.assertTrue(self.order.is_paid)
+
+    @patch("apps.billing.services._get_razorpay_client")
+    def test_checkout_rejects_mismatched_provider_payment_details(self, mock_cli: MagicMock) -> None:
+        """Reject a captured payment whose provider-reported fields do not match."""
+        from apps.billing.services import confirm_checkout_payment
+
+        mock_cli.return_value.payment.fetch.return_value = {"id": "pay_bad", "order_id": "order_wrong", "amount": 900, "currency": "INR", "status": "captured"}
+        with self.assertRaises(PaymentError):
+            confirm_checkout_payment(self.order, "pay_bad")
+        self.order.refresh_from_db()
+        self.assertFalse(self.order.is_paid)
+
+    def test_payment_id_cannot_fulfill_another_order(self) -> None:
+        """One captured payment may grant only one order's entitlement."""
+        fulfill_payment_order("order_live_1", "pay_once", 900)
+        second = PaymentOrder.objects.create(user=self.user, portfolio=self.portfolio, razorpay_order_id="order_other", amount_paise=900, duration_days=30)
+        with self.assertRaises(PaymentError):
+            fulfill_payment_order("order_other", "pay_once", 900)
+        second.refresh_from_db()
+        self.assertFalse(second.is_paid)
+        with self.assertRaises(PaymentError):
+            fulfill_payment_order("order_live_1", "pay_wrong", 900)
+
+    def test_malformed_webhook_does_not_activate(self) -> None:
+        """Signed but incomplete capture payloads must not create entitlements."""
+        body = json.dumps({"event": "payment.captured", "payload": {"payment": {"entity": {"id": "", "order_id": "order_live_1", "amount": 900, "currency": ["INR"]}}}}).encode()
+        response = self.client.post("/billing/webhook/", body, content_type="application/json", HTTP_X_RAZORPAY_SIGNATURE=self._sign_webhook(body))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ignored"])
+        self.order.refresh_from_db()
+        self.assertFalse(self.order.is_paid)

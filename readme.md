@@ -69,7 +69,7 @@ Copy-Item .env.example .env
 | `BASE_DOMAIN` | `lvh.me` | Local routing domain; set to your real domain in production |
 | `DISPLAY_DOMAIN` | `veloce.in` (dev) | Public domain shown in UI copy (update when you buy your domain) |
 | `DATABASE_URL` | empty | Required Postgres URI in prod; blank uses SQLite locally |
-| `REDIS_URL` | empty | Optional Redis URL for multi-worker rate limiting |
+| `REDIS_URL` | empty | Required shared Redis URL in production; optional locally |
 | `PLAN_TRIAL_DAYS` | `3` | Free trial length in days (1 per account) |
 | `PLAN_30D_INTRO_PAISE` | `900` | First-time buyer 30-day intro price in paise (₹9, once per account) |
 | `PLAN_30D_PAISE` | `4900` | Regular Starter 30-day price in paise (₹49) |
@@ -79,9 +79,19 @@ Copy-Item .env.example .env
 | `GEMINI_API_KEY` | empty | Optional locally when using Manual Entry |
 | `GEMINI_MODEL` | `gemini-2.5-flash-lite` | Configurable Gemini model ID |
 | `GEMINI_TIMEOUT_SECONDS` | `30` | HTTP timeout for Gemini requests |
+| `PAYMENTS_ENABLED` | `False` | Explicit paid-checkout opt-in; requires live keys, support and recovery mail in production |
+| `DATABASE_URL_UNPOOLED` | empty | Neon direct PostgreSQL URL for migrations via `--settings=config.migration_settings` |
+| `ACCOUNT_EMAIL_ENABLED` | `False` | Verified private recovery addresses and password reset; configure email delivery first |
+| `EMAIL_DELIVERY` | `smtp` | Set `brevo` for transactional HTTPS API |
+| `BREVO_API_KEY` | empty | Server-only Brevo transactional API credential |
+| `SUPPORT_EMAIL` | `veloce.page@gmail.com` | Monitored commercial support address |
 | `RAZORPAY_KEY_ID` | empty | Leave all 3 empty locally for dev test payment fallback |
 | `RAZORPAY_KEY_SECRET` | empty | Checkout HMAC secret |
 | `RAZORPAY_WEBHOOK_SECRET` | empty | Raw webhook HMAC secret |
 | `ALLOW_LOCAL_DEV_PAYMENTS` | `True` (dev only) | Ignored when `DEBUG=False` or Razorpay keys are set |
 
 See [DEPLOY.md](DEPLOY.md) for production hosting and [ANDROID_WEBVIEW.md](ANDROID_WEBVIEW.md) for the Android 16 (API 36) shell guide.
+
+## Commercial release checks
+
+The release workflow runs Django tests on SQLite and PostgreSQL with Redis, checks migration consistency, production configuration, static asset collection, JavaScript syntax, and dependencies. Do not enable live payments before CI, recovery mail, staging checkout, webhook capture, support, and backups are verified. See [DEPLOY.md](DEPLOY.md) for the full domain-to-VPS runbook.

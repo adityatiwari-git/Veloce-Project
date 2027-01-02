@@ -29,9 +29,12 @@ def capture_ref(request: HttpRequest) -> str:
 def _safe_next_url(request: HttpRequest, fallback: str = "/dashboard/") -> str:
     """Return a validated local path starting with a single slash or fallback."""
     candidate = (request.POST.get("next") or request.GET.get("next") or "").strip()
-    if not candidate or not candidate.startswith("/") or candidate.startswith("//") or "\\" in candidate:
+    if not candidate or not candidate.startswith("/") or candidate.startswith("//") or "\\" in candidate or any(ord(char) < 32 or ord(char) == 127 for char in candidate):
         return fallback
-    parsed = urlsplit(candidate)
+    try:
+        parsed = urlsplit(candidate)
+    except ValueError:
+        return fallback
     if parsed.scheme or parsed.netloc or any(parsed.path.startswith(p) for p in _DISALLOWED_NEXT_PREFIXES):
         return fallback
     if url_has_allowed_host_and_scheme(candidate, allowed_hosts={request.get_host()}, require_https=request.is_secure()):

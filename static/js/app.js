@@ -4,7 +4,9 @@
   document.documentElement.classList.add("js-ready");
 
   function getCsrfToken() {
-    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    const field = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    if (field && field.value) return field.value;
+    const match = document.cookie.match(/(?:^|;\s*)(?:__Host-veloce-csrftoken|csrftoken)=([^;]+)/);
     if (!match) return "";
     try {
       return decodeURIComponent(match[1]);
@@ -145,6 +147,7 @@
       input.type = showing ? "password" : "text";
       btn.textContent = showing ? "Show" : "Hide";
       btn.setAttribute("aria-pressed", String(!showing));
+      btn.setAttribute("aria-label", (showing ? "Show " : "Hide ") + (input.id === "id_password2" ? "confirm password" : "password"));
     });
   });
 
@@ -165,6 +168,14 @@
         const active = pane.getAttribute("data-tab-pane") === target;
         pane.classList.toggle("is-active", active);
         pane.hidden = !active;
+        // Hidden input-method fields can otherwise block native validation and
+        // submit stale/irrelevant values, including unused sensitive form data.
+        if (modeInput) {
+          pane.querySelectorAll("input, select, textarea, button").forEach((field) => {
+            field.disabled = !active;
+            if (field.hasAttribute("data-tab-required")) field.required = active;
+          });
+        }
       });
       if (moveFocus) btn.focus();
     };
@@ -173,8 +184,12 @@
       btn.addEventListener("keydown", (e) => {
         if (e.key === "ArrowRight") { e.preventDefault(); activate(buttons[(idx + 1) % buttons.length], true); }
         if (e.key === "ArrowLeft") { e.preventDefault(); activate(buttons[(idx - 1 + buttons.length) % buttons.length], true); }
+        if (e.key === "Home") { e.preventDefault(); activate(buttons[0], true); }
+        if (e.key === "End") { e.preventDefault(); activate(buttons[buttons.length - 1], true); }
       });
     });
+    const initial = buttons.find((button) => button.getAttribute("aria-selected") === "true") || buttons[0];
+    if (initial) activate(initial, false);
   });
 
   // Dashboard filters with empty-state support
@@ -250,6 +265,8 @@
         try {
           area.select();
           ok = document.execCommand("copy");
+        } catch (_copyError) {
+          ok = false;
         } finally {
           area.remove();
           if (prevFocus && prevFocus.focus) prevFocus.focus();
@@ -265,7 +282,9 @@
   if (slugInput && slugStatus) {
     let timer = null;
     let controller = null;
+    let checkVersion = 0;
     slugInput.addEventListener("input", () => {
+      const version = ++checkVersion;
       clearTimeout(timer);
       if (controller) controller.abort();
       const value = slugInput.value.trim().toLowerCase();
@@ -274,10 +293,13 @@
         slugStatus.style.color = "";
         return;
       }
+      slugStatus.textContent = "Checking availability…";
+      slugStatus.style.color = "";
       timer = setTimeout(async () => {
-        controller = new AbortController();
+        controller = typeof AbortController === "function" ? new AbortController() : null;
         try {
-          const res = await fetch("/api/check-slug/?slug=" + encodeURIComponent(value), { signal: controller.signal });
+          const res = await fetch("/api/check-slug/?slug=" + encodeURIComponent(value), controller ? { signal: controller.signal } : {});
+          if (version !== checkVersion) return;
           const ct = res.headers.get("content-type") || "";
           if (!ct.includes("application/json")) {
             slugStatus.textContent = res.status === 429 ? "Slow down and try again shortly." : "Could not check availability right now.";
@@ -285,10 +307,11 @@
             return;
           }
           const data = await res.json();
+          if (version !== checkVersion) return;
           slugStatus.textContent = (data && data.message) || "";
           slugStatus.style.color = data && data.available ? "#047857" : "#be123c";
         } catch (err) {
-          if (err && err.name === "AbortError") return;
+          if (version !== checkVersion || (err && err.name === "AbortError")) return;
           slugStatus.textContent = "Could not check availability right now.";
           slugStatus.style.color = "#be123c";
         }
@@ -298,9 +321,11 @@
 
   // Accessible modals (backdrop click, Escape, focus restore, clear action)
   let lastModalTrigger = null;
+  const focusableIn = (overlay) => Array.from(overlay.querySelectorAll('button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex="0"]')).filter((el) => el.getClientRects().length);
   const closeOverlay = (overlay) => {
     if (!overlay) return;
     overlay.classList.remove("is-open");
+    overlay.setAttribute("aria-hidden", "true");
     document.body.style.overflow = "";
     const form = overlay.querySelector("form[data-reset-action]");
     if (form) form.action = "";
@@ -322,8 +347,9 @@
       const labelEl = el.querySelector("[data-delete-slug-label]");
       if (labelEl) labelEl.textContent = btn.getAttribute("data-delete-slug") || "this portfolio";
       el.classList.add("is-open");
+      el.setAttribute("aria-hidden", "false");
       document.body.style.overflow = "hidden";
-      const focusTarget = el.querySelector("button, input, a");
+      const focusTarget = focusableIn(el)[0];
       if (focusTarget) focusTarget.focus();
     });
   });
@@ -334,9 +360,22 @@
     overlay.addEventListener("click", (e) => { if (e.target === overlay) closeOverlay(overlay); });
   });
   document.addEventListener("keydown", (e) => {
+    const openOverlay = document.querySelector(".overlay.is-open");
+    if (!openOverlay) return;
     if (e.key === "Escape") {
-      const openOverlay = document.querySelector(".overlay.is-open");
-      if (openOverlay) closeOverlay(openOverlay);
+      closeOverlay(openOverlay);
+    } else if (e.key === "Tab") {
+      const fields = focusableIn(openOverlay);
+      const first = fields[0];
+      const last = fields[fields.length - 1];
+      if (!first) { e.preventDefault(); return; }
+      if (e.shiftKey && (document.activeElement === first || !openOverlay.contains(document.activeElement))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !openOverlay.contains(document.activeElement))) {
+        e.preventDefault();
+        first.focus();
+      }
     }
   });
 
@@ -354,6 +393,10 @@
       if (submitBtn) submitBtn.disabled = false;
     };
     window.addEventListener("pageshow", stopOverlay);
+    createForm.addEventListener("invalid", (e) => {
+      const details = e.target.closest("details");
+      if (details) details.open = true;
+    }, true);
     createForm.addEventListener("submit", (e) => {
       if (e.defaultPrevented) return;
       const modeInput = createForm.querySelector("[data-mode-input]");
