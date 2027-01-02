@@ -128,7 +128,7 @@ def _resolve_secret_key(debug: bool) -> str:
 
 DEBUG: bool = _get_bool("DJANGO_DEBUG", default=False)
 SITE_NAME: str = os.getenv("SITE_NAME", "Veloce").strip() or "Veloce"
-SUPPORT_EMAIL: str = os.getenv("SUPPORT_EMAIL", "").strip()
+SUPPORT_EMAIL: str = os.getenv("SUPPORT_EMAIL", "veloce.page@gmail.com").strip()
 if SUPPORT_EMAIL:
     try:
         validate_email(SUPPORT_EMAIL)

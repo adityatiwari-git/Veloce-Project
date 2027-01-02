@@ -25,6 +25,14 @@ class CommercialLaunchTests(TestCase):
         self.owner = get_user_model().objects.create_user(username="launch-user", password="test-password")
         self.portfolio = Portfolio.objects.create(owner=self.owner, slug="launch-site", site_json={"name": "Original"})
 
+    @override_settings(SUPPORT_EMAIL="veloce.page@gmail.com")
+    def test_business_contact_is_visible_on_public_pages(self):
+        for path in ("/", "/privacy/", "/terms/"):
+            with self.subTest(path=path):
+                response = self.client.get(path, HTTP_HOST="lvh.me")
+                self.assertContains(response, 'href="mailto:veloce.page@gmail.com"')
+                self.assertContains(response, "veloce.page@gmail.com")
+
     def test_reserved_and_nested_hosts_never_serve_the_main_app(self):
         for host in ("admin.lvh.me", "a.b.lvh.me", "ab.lvh.me"):
             with self.subTest(host=host):

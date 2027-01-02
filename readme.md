@@ -81,7 +81,7 @@ Copy-Item .env.example .env
 | `GEMINI_TIMEOUT_SECONDS` | `30` | HTTP timeout for Gemini requests |
 | `PAYMENTS_ENABLED` | `False` | Explicit paid-checkout opt-in; requires live keys, support and recovery mail in production |
 | `ACCOUNT_EMAIL_ENABLED` | `False` | Verified private recovery addresses and password reset; configure SMTP first |
-| `SUPPORT_EMAIL` | empty | Monitored commercial support address |
+| `SUPPORT_EMAIL` | `veloce.page@gmail.com` | Monitored commercial support address |
 | `RAZORPAY_KEY_ID` | empty | Leave all 3 empty locally for dev test payment fallback |
 | `RAZORPAY_KEY_SECRET` | empty | Checkout HMAC secret |
 | `RAZORPAY_WEBHOOK_SECRET` | empty | Raw webhook HMAC secret |
