@@ -103,6 +103,8 @@ def _build_database_config(database_url: str, base_dir: Path, debug: bool) -> di
         "PORT": str(parsed.port or 5432),
         "CONN_MAX_AGE": _get_int("DB_CONN_MAX_AGE", 60),
         "CONN_HEALTH_CHECKS": True,
+        # Neon transaction poolers cannot guarantee session-bound cursors.
+        "DISABLE_SERVER_SIDE_CURSORS": "-pooler." in (parsed.hostname or ""),
         "OPTIONS": options,
     }
 
@@ -112,7 +114,11 @@ def _build_cache_config(redis_url: str, debug: bool) -> dict[str, Any]:
     if redis_url:
         if urlparse(redis_url).scheme not in {"redis", "rediss", "unix"}:
             raise ImproperlyConfigured("REDIS_URL must use redis://, rediss:// or unix://.")
-        return {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": redis_url}
+        parsed = urlparse(redis_url)
+        if not debug and parsed.scheme == "redis" and parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
+            raise ImproperlyConfigured("External production Redis requires a TLS rediss:// URL.")
+        return {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": redis_url,
+                "OPTIONS": {"socket_connect_timeout": 5, "socket_timeout": 5}}
     if not debug:
         raise ImproperlyConfigured("REDIS_URL is required when DJANGO_DEBUG=False for shared rate limits.")
     return {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
@@ -135,6 +141,10 @@ if SUPPORT_EMAIL:
     except ValidationError as exc:
         raise ImproperlyConfigured("SUPPORT_EMAIL must be a valid email address.") from exc
 ACCOUNT_EMAIL_ENABLED: bool = _get_bool("ACCOUNT_EMAIL_ENABLED", default=False)
+EMAIL_DELIVERY = os.getenv("EMAIL_DELIVERY", "smtp").strip().lower()
+if EMAIL_DELIVERY not in {"smtp", "brevo"}:
+    raise ImproperlyConfigured("EMAIL_DELIVERY must be smtp or brevo.")
+_brevo_api_key = os.getenv("BREVO_API_KEY", "").strip()
 _smtp_host = os.getenv("SMTP_HOST", "").strip()
 _smtp_user = os.getenv("SMTP_USER", "").strip()
 _smtp_password = os.getenv("SMTP_PASSWORD", "")
@@ -142,18 +152,26 @@ _smtp_tls = _get_bool("SMTP_USE_TLS", default=True)
 _smtp_ssl = _get_bool("SMTP_USE_SSL", default=False)
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "").strip()
 PASSWORD_RESET_TIMEOUT = 3600
-if ACCOUNT_EMAIL_ENABLED and not DEBUG and not all((_smtp_host, _smtp_user, _smtp_password, DEFAULT_FROM_EMAIL)):
-    raise ImproperlyConfigured("Account recovery requires SMTP credentials and DEFAULT_FROM_EMAIL.")
-if ACCOUNT_EMAIL_ENABLED and not DEBUG and _smtp_tls == _smtp_ssl:
-    raise ImproperlyConfigured("Production SMTP must use exactly one of TLS or SSL.")
-MAILERS = {
-    "default": {
-        "BACKEND": "django.core.mail.backends.smtp.EmailBackend" if (_smtp_host or not DEBUG) else "django.core.mail.backends.console.EmailBackend",
-        **({"OPTIONS": {"host": _smtp_host or "localhost", "username": _smtp_user, "password": _smtp_password,
-                         "port": _get_int("SMTP_PORT", 465 if _smtp_ssl else 587),
-                         "use_tls": _smtp_tls, "use_ssl": _smtp_ssl, "timeout": 15}} if (_smtp_host or not DEBUG) else {}),
+if ACCOUNT_EMAIL_ENABLED and not DEBUG:
+    if EMAIL_DELIVERY == "brevo" and not all((_brevo_api_key, DEFAULT_FROM_EMAIL)):
+        raise ImproperlyConfigured("Account recovery requires BREVO_API_KEY and DEFAULT_FROM_EMAIL.")
+    if EMAIL_DELIVERY == "smtp":
+        if not all((_smtp_host, _smtp_user, _smtp_password, DEFAULT_FROM_EMAIL)):
+            raise ImproperlyConfigured("Account recovery requires SMTP credentials and DEFAULT_FROM_EMAIL.")
+        if _smtp_tls == _smtp_ssl:
+            raise ImproperlyConfigured("Production SMTP must use exactly one of TLS or SSL.")
+if EMAIL_DELIVERY == "brevo":
+    MAILERS = {"default": {"BACKEND": "config.brevo_email.BrevoEmailBackend",
+                          "OPTIONS": {"api_key": _brevo_api_key, "timeout": 15}}}
+else:
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend" if (_smtp_host or not DEBUG) else "django.core.mail.backends.console.EmailBackend",
+            **({"OPTIONS": {"host": _smtp_host or "localhost", "username": _smtp_user, "password": _smtp_password,
+                             "port": _get_int("SMTP_PORT", 465 if _smtp_ssl else 587),
+                             "use_tls": _smtp_tls, "use_ssl": _smtp_ssl, "timeout": 15}} if (_smtp_host or not DEBUG) else {}),
+        }
     }
-}
 BASE_DOMAIN: str = _normalize_base_domain(os.getenv("BASE_DOMAIN", "lvh.me" if DEBUG else ""))
 _raw_display = os.getenv("DISPLAY_DOMAIN", "").strip()
 DISPLAY_DOMAIN: str = _normalize_base_domain(_raw_display) if _raw_display else ("veloce.in" if DEBUG else BASE_DOMAIN)

@@ -1,6 +1,6 @@
 # Veloce — commercial deployment runbook
 
-This is a Django/Gunicorn application, not a static site. It needs persistent PostgreSQL, a shared Redis cache, and HTTPS for the apex domain **and every first-level portfolio subdomain**. Use a Hostinger VPS (or a comparable Linux VPS), not ordinary shared web hosting. Do not enable live paid checkout until the launch gates below are complete.
+This is a Django/Gunicorn application, not a static site. Netlify can host a static marketing site, but does not natively run this Django WSGI application; choose a Python-capable web service or VPS for the app. It needs persistent PostgreSQL, a shared Redis cache, and HTTPS for the apex domain **and every first-level portfolio subdomain**. Use a Hostinger VPS (or a comparable Linux VPS), not ordinary shared web hosting. Do not enable live paid checkout until the launch gates below are complete.
 
 ## 0. Before buying anything
 
@@ -33,9 +33,9 @@ Clone `master` only after the release PR is reviewed and merged. If the reposito
 
 ## 2. PostgreSQL and Redis
 
-1. Create a production Supabase project in a nearby region. In Connect, copy a direct PostgreSQL URI if your server has IPv6 access, or the **Session pooler** URI (port 5432) for an IPv4-only VPS. Avoid the transaction pooler for this long-running app. Protect the DB password; percent-encode special characters in the URI. Use `sslmode=verify-full` with the correct CA certificate where possible, or at least `sslmode=require`.
-2. Keep Redis local-only (`127.0.0.1` or a Unix socket). Use a dedicated DB number for Veloce; `redis://127.0.0.1:6379/1` is the example. Confirm port 6379 is not internet-reachable. Preserve rate-limit counters on restart where appropriate; monitor Redis memory and avoid eviction of abuse-limit counters. Shared Redis is mandatory in production.
-3. Create backups before launch and before every migration. Store encrypted DB exports outside the VPS and test restoring into a separate database. Review Supabase backup features and retention at the plan you select. Database access is highly privileged; never put the connection URI in browser JS or GitHub.
+1. Use the dedicated Neon Veloce project, with separate `staging` and `production` branches. Copy the pooled PostgreSQL URI into `DATABASE_URL` and the direct (non-pooler) URI into `DATABASE_URL_UNPOOLED`. Use `sslmode=require` or `verify-full`. Never share these credentials. Run migrations against the direct URI with `python manage.py migrate --settings=config.migration_settings --noinput`; test staging first.
+2. Create a dedicated Upstash Redis database for each environment. Copy the TCP TLS `rediss://` URL, not the REST URL, into `REDIS_URL`. Do not share production rate-limit counters with staging. Monitor the free request quota, disable eviction of rate-limit keys, and verify cache reads/writes. Shared Redis is mandatory in production; local Redis is still supported on a secured VPS.
+3. Create backups before launch and before every migration. Store encrypted DB exports outside the VPS and test restoring into a separate database. Review Neon backup features and retention at the plan you select. Database access is highly privileged; never put the connection URI in browser JS or GitHub.
 
 ## 3. Environment configuration
 
@@ -59,6 +59,8 @@ DISPLAY_DOMAIN=example.com
 SITE_NAME=Veloce
 SUPPORT_EMAIL=veloce.page@gmail.com
 ACCOUNT_EMAIL_ENABLED=False
+EMAIL_DELIVERY=brevo
+BREVO_API_KEY=
 SMTP_HOST=
 SMTP_PORT=587
 SMTP_USER=
@@ -67,8 +69,9 @@ SMTP_USE_TLS=True
 SMTP_USE_SSL=False
 DEFAULT_FROM_EMAIL=
 TRUSTED_PROXY_COUNT=1
-DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require
-REDIS_URL=redis://127.0.0.1:6379/1
+DATABASE_URL=postgresql://USER:PASSWORD@POOLED_HOST:5432/DATABASE?sslmode=require
+DATABASE_URL_UNPOOLED=postgresql://USER:PASSWORD@DIRECT_HOST:5432/DATABASE?sslmode=require
+REDIS_URL=rediss://default:PASSWORD@UPSTASH_HOST:6379
 PLAN_TRIAL_DAYS=3
 PLAN_30D_INTRO_PAISE=900
 PLAN_30D_PAISE=4900
@@ -91,7 +94,7 @@ ALLOW_LOCAL_DEV_PAYMENTS=False
 
 Purchase plans and generation limits are preserved. The configurable rolling 24-hour AI attempt limits protect against model API costs and account abuse; adjust them after measuring pilot usage. If you enable AI, configure provider quotas/budget alerts, and verify actual Gemini processing, privacy and retention terms before accepting customer CVs. Manual entry works without a Gemini key. Supply a monitored business support email before live payment activation.
 
-Configure a transactional SMTP provider and its sender verification, SPF, DKIM, and DMARC records. Set the verified sender in `DEFAULT_FROM_EMAIL`, enable `ACCOUNT_EMAIL_ENABLED=True`, and test verification, expired/replayed links, and password resets with real test inboxes. Paid checkout requires recovery email verification; verified recovery addresses stay private. Establish a secure support process for changing a verified address.
+Configure Brevo transactional email over HTTPS: verify a Veloce sender and authenticate the registered sending domain with its DNS records; set `EMAIL_DELIVERY=brevo` and add the API credential only in your hosting provider's secret environment. SMTP remains an alternative on hosts with outbound SMTP access. Set the verified sender in `DEFAULT_FROM_EMAIL`, enable `ACCOUNT_EMAIL_ENABLED=True`, and test verification, expired/replayed links, and password resets with real test inboxes. Paid checkout requires recovery email verification; verified recovery addresses stay private. Establish a secure support process for changing a verified address.
 
 If updating an existing database, inspect duplicate nonblank Razorpay payment IDs before the new uniqueness migration:
 
@@ -105,7 +108,7 @@ Resolve duplicates by reconciling provider records, not blindly deleting financi
 cd /srv/veloce/app
 sudo -u veloce .venv/bin/python manage.py check --deploy --fail-level WARNING
 sudo -u veloce .venv/bin/python manage.py makemigrations --check --dry-run
-sudo -u veloce .venv/bin/python manage.py migrate --noinput
+sudo -u veloce .venv/bin/python manage.py migrate --settings=config.migration_settings --noinput
 sudo -u veloce .venv/bin/python manage.py collectstatic --noinput
 sudo -u veloce .venv/bin/python manage.py createsuperuser
 sudo -u veloce .venv/bin/python manage.py cleanup_expired_portfolios
@@ -266,7 +269,7 @@ sudo -u veloce git fetch origin master
 sudo -u veloce git merge --ff-only origin/master
 sudo -u veloce .venv/bin/python -m pip install -r requirements.txt
 sudo -u veloce .venv/bin/python manage.py check --deploy --fail-level WARNING
-sudo -u veloce .venv/bin/python manage.py migrate --noinput
+sudo -u veloce .venv/bin/python manage.py migrate --settings=config.migration_settings --noinput
 sudo -u veloce .venv/bin/python manage.py collectstatic --noinput
 sudo systemctl restart veloce
 curl -fsS https://example.com/health/
@@ -282,4 +285,4 @@ If a migration changes schema incompatibly, rolling back only Git is insufficien
 - Cloudflare onboarding: https://developers.cloudflare.com/fundamentals/manage-domains/add-site/
 - Cloudflare wildcard DNS: https://developers.cloudflare.com/dns/manage-dns-records/reference/wildcard-dns-records/
 - Cloudflare Origin CA: https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/
-- Supabase connections: https://supabase.com/docs/guides/database/connecting-to-postgres
+- Neon connection pooling: https://neon.com/docs/connect/connection-pooling

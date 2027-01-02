@@ -80,7 +80,10 @@ Copy-Item .env.example .env
 | `GEMINI_MODEL` | `gemini-2.5-flash-lite` | Configurable Gemini model ID |
 | `GEMINI_TIMEOUT_SECONDS` | `30` | HTTP timeout for Gemini requests |
 | `PAYMENTS_ENABLED` | `False` | Explicit paid-checkout opt-in; requires live keys, support and recovery mail in production |
-| `ACCOUNT_EMAIL_ENABLED` | `False` | Verified private recovery addresses and password reset; configure SMTP first |
+| `DATABASE_URL_UNPOOLED` | empty | Neon direct PostgreSQL URL for migrations via `--settings=config.migration_settings` |
+| `ACCOUNT_EMAIL_ENABLED` | `False` | Verified private recovery addresses and password reset; configure email delivery first |
+| `EMAIL_DELIVERY` | `smtp` | Set `brevo` for transactional HTTPS API |
+| `BREVO_API_KEY` | empty | Server-only Brevo transactional API credential |
 | `SUPPORT_EMAIL` | `veloce.page@gmail.com` | Monitored commercial support address |
 | `RAZORPAY_KEY_ID` | empty | Leave all 3 empty locally for dev test payment fallback |
 | `RAZORPAY_KEY_SECRET` | empty | Checkout HMAC secret |
